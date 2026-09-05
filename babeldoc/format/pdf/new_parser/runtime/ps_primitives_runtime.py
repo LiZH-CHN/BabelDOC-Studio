@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 from typing import Any
-from typing import Generic
-from typing import TypeVar
 
 from babeldoc.format.pdf.new_parser.runtime.exceptions_runtime import PSTypeError
 from babeldoc.format.pdf.new_parser.runtime.runtime_settings import STRICT
@@ -30,15 +28,12 @@ class PSKeyword(PSObject):
         return f"/{self.name!r}"
 
 
-_SymbolT = TypeVar("_SymbolT", PSLiteral, PSKeyword)
+class PSSymbolTable[SymbolT: (PSLiteral, PSKeyword)]:
+    def __init__(self, klass: type[SymbolT]) -> None:
+        self.dict: dict[PSLiteral.NameType, SymbolT] = {}
+        self.klass: type[SymbolT] = klass
 
-
-class PSSymbolTable(Generic[_SymbolT]):
-    def __init__(self, klass: type[_SymbolT]) -> None:
-        self.dict: dict[PSLiteral.NameType, _SymbolT] = {}
-        self.klass: type[_SymbolT] = klass
-
-    def intern(self, name: PSLiteral.NameType) -> _SymbolT:
+    def intern(self, name: PSLiteral.NameType) -> SymbolT:
         if name in self.dict:
             return self.dict[name]
         lit = self.klass(name)  # type: ignore[arg-type]

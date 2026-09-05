@@ -22,6 +22,15 @@ PY_VERSION=$(python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.versi
 echo "当前 Python 版本: $PY_VERSION"
 echo ""
 
+# 校验次版本：仅允许 3.12.x
+if [ "$PY_VERSION" != "3.12" ]; then
+    echo "❌ 当前 Python 版本为 $PY_VERSION，本项目要求 Python 3.12（严格版本）"
+    echo "   下载地址: https://www.python.org/downloads/"
+    exit 1
+fi
+echo "✅ Python 版本校验通过: $PY_VERSION"
+echo ""
+
 # 检查并安装 uv
 echo "[2/5] 检查 uv 工具..."
 if ! command -v uv &> /dev/null; then

@@ -24,6 +24,20 @@ for /f "tokens=2" %%i in ('python --version 2^>^&1') do set pyver=%%i
 echo 当前 Python 版本: !pyver!
 echo.
 
+ REM 校验次版本：仅允许 3.12.x
+for /f "tokens=1,2 delims=." %%a in ("!pyver!") do (
+    set pymajor=%%a
+    set pyminor=%%b
+)
+if not "!pymajor!.!pyminor!"=="3.12" (
+    echo ❌ 当前 Python 版本为 !pyver!，本项目要求 Python 3.12（严格版本）
+    echo    下载地址: https://www.python.org/downloads/
+    pause
+    exit /b 1
+)
+echo ✅ Python 版本校验通过: !pymajor!.!pyminor!
+echo.
+
 REM 检查并安装 uv
 echo [2/5] 检查 uv 工具...
 uv --version >nul 2>&1

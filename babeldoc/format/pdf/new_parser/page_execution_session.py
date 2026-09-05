@@ -4,8 +4,6 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic
-from typing import TypeVar
 
 from babeldoc.format.pdf.new_parser.bridge_types import EmitterSink
 from babeldoc.format.pdf.new_parser.page_interpreter import PageInterpreter
@@ -15,11 +13,9 @@ from babeldoc.format.pdf.new_parser.resource_runtime_types import PageResourceRu
 from babeldoc.format.pdf.parse_shared import prepare_pdf_for_parse
 from babeldoc.format.pdf.translation_config import TranslationConfig
 
-TLoadedPages = TypeVar("TLoadedPages")
-
 
 @dataclass(slots=True)
-class PageExecutionSession(Generic[TLoadedPages]):
+class PageExecutionSession[TLoadedPages]:
     config: TranslationConfig
     sink: EmitterSink
     resource_runtime: PageResourceRuntime
