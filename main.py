@@ -1,7 +1,9 @@
-"""
-BabelDOC AI 翻译工具 - 主入口
+# AI生成
+"""BabelDOC AI 翻译工具 - 主入口
 打包入口点
 """
+import logging.handlers
+import re
 import sys
 import os
 import logging
@@ -20,34 +22,78 @@ else:
     # 开发环境
     pass
 
-# 配置日志
+# 配置日志（文件持久化 + 控制台输出，带自动轮转）
+_LOG_FORMAT = '%(asctime)s [%(levelname)s] %(name)s: %(message)s'
+_LOG_LEVEL = logging.DEBUG
+_MAX_LOG_BYTES = 10 * 1024 * 1024  # 10 MB
+_LOG_BACKUP_COUNT = 5
+
+try:
+    from gui.config_manager import get_config_dir
+    _log_dir = get_config_dir() / "logs"
+    _log_dir.mkdir(parents=True, exist_ok=True)
+    _log_file = _log_dir / "babeldoc.log"
+except Exception:
+    _log_file = PROJECT_ROOT / "babeldoc.log"
+
 logging.basicConfig(
-    level=logging.DEBUG,
-    format='%(asctime)s [%(levelname)s] %(name)s: %(message)s',
+    level=_LOG_LEVEL,
+    format=_LOG_FORMAT,
     handlers=[
         logging.StreamHandler(sys.stdout),
+        logging.handlers.RotatingFileHandler(
+            _log_file,
+            maxBytes=_MAX_LOG_BYTES,
+            backupCount=_LOG_BACKUP_COUNT,
+            encoding='utf-8',
+            mode='a',
+        ),
     ]
 )
 logger = logging.getLogger('BabelDOC')
 
 
+_SENSITIVE_PATTERNS = [
+    (re.compile(r'((?:api[_-]?key|token|secret)\s*[=:]\s*)["\']?[^"\'\s,]+', re.IGNORECASE), r'\1***'),
+    (re.compile(r'(authorization\s*:\s*Bearer\s+)[^\s,]+', re.IGNORECASE), r'\1***'),
+    (re.compile(r'(https?://)[^:\s]+:[^@]+@', re.IGNORECASE), r'\1***@'),
+]
+
+
+def _sanitize_text(text: str) -> str:
+    """遮蔽敏感字段（key/token/authorization/secret/URL userinfo）。"""
+    if not text:
+        return text
+    for pattern, replacement in _SENSITIVE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 def global_exception_hook(exc_type, exc_value, exc_traceback):
     """全局异常钩子 - 捕获未处理异常，防止闪退"""
+    if exc_type is KeyboardInterrupt:
+        return
     import traceback
     error_msg = ''.join(traceback.format_exception(exc_type, exc_value, exc_traceback))
-    logger.error(f"未捕获的异常:\n{error_msg}")
-    
+    sanitized = _sanitize_text(error_msg)
+    logger.error(f"未捕获的异常:\n{sanitized}")
+    for h in logger.handlers + logging.getLogger().handlers:
+        try:
+            h.flush()
+        except Exception:
+            pass
+
     # 尝试显示错误对话框
     try:
         from PyQt6.QtWidgets import QMessageBox
         QMessageBox.critical(
             None,
             "程序异常",
-            f"发生未预期的错误:\n\n{exc_type.__name__}: {exc_value}\n\n"
+            f"发生未预期的错误:\n\n{exc_type.__name__}: {_sanitize_text(str(exc_value))}\n\n"
             f"请查看日志获取详细信息。"
         )
     except Exception:
-        pass  # 如果连对话框都显示失败，至少记录了日志
+        pass
 
 
 # 安装全局异常钩子
@@ -130,8 +176,6 @@ def main():
     if not font_ok:
         logger.warning(font_msg)
 
-    from gui.main_window import MainWindow
-
     logger.info("启动 BabelDOC AI 翻译工具")
 
     # 启用高 DPI 支持
@@ -154,7 +198,34 @@ def main():
         from PyQt6.QtGui import QIcon
         app.setWindowIcon(QIcon(str(icon_path)))
 
-    window = MainWindow()
+    # 在 QApplication 构造之后导入主窗口，确保 QWidget 前置不违规
+    try:
+        from gui.main_window import MainWindow
+        window = MainWindow()
+    except (ModuleNotFoundError, ImportError, SyntaxError) as e:
+        import traceback as _tb
+        missing = getattr(e, 'name', str(e))
+        sanitized = _sanitize_text(
+            ''.join(_tb.format_exception(type(e), e, e.__traceback__))
+        )
+        logger.error("启动期模块加载失败: %s\n%s", missing, sanitized)
+        for h in logger.handlers + logging.getLogger().handlers:
+            try:
+                h.flush()
+            except Exception:
+                pass
+        try:
+            from PyQt6.QtWidgets import QMessageBox
+            QMessageBox.critical(
+                None,
+                "启动失败",
+                f"模块加载失败: {missing}\n\n{_sanitize_text(str(e))}\n\n"
+                f"请查看日志获取详细信息。"
+            )
+        except Exception:
+            pass
+        sys.exit(1)
+
     window.show()
 
     # 探针 5 加固：字体缺失时弹窗提示

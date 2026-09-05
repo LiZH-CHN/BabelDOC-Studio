@@ -1,3 +1,4 @@
+# AI生成
 """
 翻译拦截器后端 - 核心架构
 实现 PreProcessor、PostProcessor、QAGate 等拦截器
@@ -9,13 +10,38 @@ import time
 import asyncio
 import sqlite3
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TYPE_CHECKING, Any, Callable
 from dataclasses import dataclass, field
 from enum import Enum
 
-from babeldoc.translator.translator import OpenAITranslator
-from babeldoc.format.pdf.translation_config import TranslationConfig
-from babeldoc.format.pdf.high_level import async_translate
+from gui.translator_loader import (
+    TranslatorLoader,
+    TranslatorImportError,
+    get_default_loader,
+)
+from gui.resilience.diagnosis import TranslatedFailure, TranslationCancelled
+
+if TYPE_CHECKING:
+    from babeldoc.translator.translator import OpenAITranslator
+
+
+def _validate_output_file(file_path):
+    """校验输出文件存在且非空。
+
+    Returns:
+        (True, "") 表示文件有效
+        (False, "错误描述") 表示文件无效
+    """
+    path = Path(file_path)
+    if not path.exists():
+        return False, f"文件不存在: {file_path}"
+    try:
+        size = path.stat().st_size
+    except OSError as e:
+        return False, f"无法获取文件大小: {file_path} ({e})"
+    if size == 0:
+        return False, f"文件为空 (0 字节): {file_path}"
+    return True, ""
 
 
 # ============================================================
@@ -55,7 +81,7 @@ class TranslationOptions:
 
     # 术语库
     enable_glossary: bool = True
-    glossary_terms: list = field(default_factory=list)
+    glossary_terms: list[dict[str, str]] = field(default_factory=list)
 
     # 翻译记忆库
     enable_tm: bool = True
@@ -79,6 +105,18 @@ class TranslationOptions:
 
     # 成本分析
     enable_cost_tracking: bool = True
+
+    # 容错参数（spec 4.5.2、6.2/6.3），均带可观测默认值
+    max_retries: int = 3
+    retry_base_delay: float = 2.0
+    retry_max_delay: float = 30.0
+    retry_exponential_base: float = 2.0
+    fallback_model: str = ""
+    fallback_base_url: str = ""
+    fallback_api_key: str = ""
+
+    # 参考文献
+    skip_references: bool = True
 
 
 @dataclass
@@ -496,9 +534,10 @@ class InterceptorTranslator:
     包装 OpenAITranslator，在翻译前后插入拦截逻辑
     """
 
-    def __init__(self, base_translator: OpenAITranslator, options: TranslationOptions):
+    def __init__(self, base_translator: "OpenAITranslator", options: TranslationOptions, resilience_executor=None):
         self.base = base_translator
         self.options = options
+        self.resilience_executor = resilience_executor
         self.preprocessor = PreProcessor(options)
         self.postprocessor = PostProcessor(options)
         self.qa_gate = QAGate()
@@ -552,7 +591,17 @@ class InterceptorTranslator:
 
             # 3. 调用 API 翻译
             self.api_calls += 1
-            translated = original_do_translate(processed_text, rate_limit_params)
+            if self.resilience_executor is not None:
+                translated, diagnosis = self.resilience_executor.execute(
+                    translate_fn=original_do_translate,
+                    text=processed_text,
+                    rate_limit_params=rate_limit_params,
+                    metadata=metadata,
+                )
+                if diagnosis is not None:
+                    raise TranslatedFailure(diagnosis)
+            else:
+                translated = original_do_translate(processed_text, rate_limit_params)
 
             # 4. 后处理（占位符还原 + 自适应规则）
             translated = self.postprocessor.process(translated, metadata)
@@ -611,6 +660,24 @@ class InterceptorTranslator:
                 break  # 只修复一次，避免反复调用 API
 
         return target
+
+    def switch_model(self, model: str, base_url: str, api_key: str) -> None:
+        """切换底层 translator 的模型/base_url/api_key（熔断切换备用模型用）。"""
+        if model:
+            try:
+                self.base.model = model
+            except Exception:
+                pass
+        if base_url:
+            try:
+                self.base.base_url = base_url
+            except Exception:
+                pass
+        if api_key:
+            try:
+                self.base.api_key = api_key
+            except Exception:
+                pass
 
     def get_stats(self) -> dict:
         """获取统计信息"""
@@ -878,7 +945,7 @@ class TranslationPipeline:
     整合所有拦截器和处理器
     """
 
-    def __init__(self, options: TranslationOptions):
+    def __init__(self, options: TranslationOptions, loader: TranslatorLoader | None = None):
         self.options = options
         self.preprocessor = PreProcessor(options)
         self.postprocessor = PostProcessor(options)
@@ -886,6 +953,9 @@ class TranslationPipeline:
         self.cost_tracker = CostTracker()
         self.stage = TranslationStage.IDLE
         self._callbacks = {}
+        self.interceptor_translator = None
+        self.resilience_executor = None
+        self.loader: TranslatorLoader = loader or get_default_loader()
 
     def on(self, event: str, callback):
         """注册事件回调"""
@@ -898,7 +968,7 @@ class TranslationPipeline:
 
     def create_interceptor_translator(self) -> InterceptorTranslator:
         """创建带拦截器的翻译器"""
-        base_translator = OpenAITranslator(
+        base_translator = self.loader.load_openai_translator()(
             lang_in=self.options.lang_in,
             lang_out=self.options.lang_out,
             model=self.options.model,
@@ -907,7 +977,10 @@ class TranslationPipeline:
 
         )
 
-        return InterceptorTranslator(base_translator, self.options)
+        self.interceptor_translator = InterceptorTranslator(
+            base_translator, self.options, resilience_executor=self.resilience_executor
+        )
+        return self.interceptor_translator
 
     async def run_async(self) -> TranslationResult:
         """异步执行翻译"""
@@ -928,17 +1001,18 @@ class TranslationPipeline:
             doc_layout_model = DocLayoutModel.load_onnx()
 
             # 创建翻译配置
-            config = TranslationConfig(
+            config = self.loader.load_translation_config()(
                 translator=translator.base,
                 input_file=self.options.input_file,
                 lang_in=self.options.lang_in,
                 lang_out=self.options.lang_out,
                 doc_layout_model=doc_layout_model,
                 pages=self.options.pages or None,
-                output_dir=self.options.output_dir or None,
+                output_dir=self.options.output_dir if self.options.output_dir else None,
                 no_dual=self.options.no_dual,
                 no_mono=self.options.no_mono,
                 qps=self.options.qps,
+                skip_references=self.options.skip_references,
             )
 
             # 执行翻译
@@ -948,7 +1022,7 @@ class TranslationPipeline:
             from babeldoc.babeldoc_exception.BabelDOCException import LayoutException
             formula_degraded_pages = set()
 
-            async for event in async_translate(config):
+            async for event in self.loader.load_async_translate()(config):
                 event_type = event.get("type", "")
                 if event_type == "finish":
                     translate_result = event.get("result")
@@ -989,15 +1063,28 @@ class TranslationPipeline:
                 # 获取输出路径
                 output_path = None
                 if hasattr(translate_result, 'dual_pdf_path') and translate_result.dual_pdf_path:
-                    output_path = str(translate_result.dual_pdf_path)
+                    output_path = translate_result.dual_pdf_path
                 elif hasattr(translate_result, 'mono_pdf_path') and translate_result.mono_pdf_path:
-                    output_path = str(translate_result.mono_pdf_path)
+                    output_path = translate_result.mono_pdf_path
+
+                # 【P3-Worker】校验输出文件存在且非空
+                if output_path is None:
+                    result.error_message = "翻译完成但未生成输出文件路径"
+                    self._emit("error", result.error_message)
+                    return result
+
+                output_path_str = str(output_path)
+                valid, err_msg = _validate_output_file(output_path)
+                if not valid:
+                    result.error_message = f"输出文件校验失败: {err_msg}"
+                    self._emit("error", result.error_message)
+                    return result
 
                 # 获取拦截器统计
                 stats = translator.get_stats()
 
                 result.success = True
-                result.output_path = output_path or ""
+                result.output_path = output_path_str
                 result.stats = stats
                 result.cost = stats.get("cost", 0)
                 result.tokens = stats.get("tokens", 0)
@@ -1007,6 +1094,18 @@ class TranslationPipeline:
                 result.error_message = "翻译结果为空"
                 self._emit("error", result.error_message)
 
+        except TranslatorImportError as e:
+            self.stage = TranslationStage.ERROR
+            result.error_message = str(e)
+            self._emit("error", result.error_message)
+        except TranslationCancelled:
+            self.stage = TranslationStage.ERROR
+            result.error_message = "翻译已取消"
+            self._emit("error", result.error_message)
+        except TranslatedFailure as e:
+            self.stage = TranslationStage.ERROR
+            result.error_message = e.diagnosis.to_summary()
+            self._emit("error", result.error_message)
         except Exception as e:
             self.stage = TranslationStage.ERROR
             result.error_message = f"{type(e).__name__}: {str(e)}"

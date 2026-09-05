@@ -69,6 +69,40 @@
   - 模型超时自动切换备用模型
   - 支持多引擎并发对比
 
+### GUI 响应性与容错
+
+为避免翻译过程中（尤其 `api_call` 阶段）GUI 卡死，GUI 层引入四个中间件组件：
+
+- **非模态提示管理器** (`gui/non_modal_notifier.py`)：网络暂停 / 看门狗超时 / 翻译结束等中断性提示改用非模态 `QDialog`，不再阻塞主线程事件循环。
+- **日志合并缓冲器** (`gui/log_throttle.py`)：普通日志按 50ms 合并窗口批量渲染，错误/警告级别立即直发保真；单批次上限 200 条，超限截断并附加合并标记。
+- **Worker 生命周期管理器** (`gui/worker_lifecycle.py`)：worker 单调递增 ID + 一次性终态标志，重启时安全取消旧任务（3 秒上限），超时则隔离信号连接，杜绝双线程并发与信号交错。
+- **双心跳冻结监测** (`gui/fault_tolerance.py`)：推进心跳由日志与进度事件双源触发，推进停滞超过阈值且后台仍在输出即判定界面冻结并安全停止；daemon 周期心跳仅用于存活判定。
+
+可观测常量（`gui/main_window.py`）：`LOG_MERGE_WINDOW_MS=50`、`LOG_MAX_BATCH=200`、`FREEZE_THRESHOLD_S=60.0`、`CANCEL_WAIT_TIMEOUT_S=3.0`、`HEARTBEAT_INTERVAL_S=2.0`、`WATCHDOG_CHECK_INTERVAL_MS=30000`。
+
+### 冻结误报修正
+
+解决翻译初始化与同步阻塞阶段（ONNX 模型加载、PDF 布局解析、缓存初始化）冻结检测系统性误报，避免误判触发安全停止导致 `Event loop is closed` 级联错误。在 `gui/freeze_guard/` 新增冻结保护子包：
+
+- **后台活跃窗口** (`backend_activity.py`)：基于时间窗口的实时后台活跃判定，替代"曾经输出过日志"的恒真 bool；窗口内无新日志即回落为假。
+- **豁免阶段识别** (`exempt_phase.py`/`exempt_phase_registry.py`)：阶段标识 + 日志特征双策略识别已知长耗时同步初始化阶段（ONNX 加载/PDF 解析/缓存初始化），豁免期间推进心跳无更新不判冻结；规则集合可扩展，新增阶段不改判定主干。
+- **冻结判定协调器** (`freeze_judge.py`)：编排 豁免→（间隙超阈值 且 后台活跃）→产出诊断（`FreezeJudgeDiagnosis`），替代裸 bool 判定；判定与安全停止职责分离。
+- **阈值约束校验** (`threshold_validator.py`)：启动期校验冻结阈值 > 检查间隔，避免首次检查即误判。
+- **事件循环保护停止器** (`safe_stop_guard.py`)：安全停止设取消标志 + 延迟 `loop.stop()`（`call_soon_threadsafe`），不裸关事件循环；`TranslationWorker.run` 增强 `except RuntimeError` 识别 `Event loop is closed` 并收敛到取消终态。
+
+冻结监测配置（`FreezeConfig`）：`freeze_threshold_s=60.0`、`check_interval_s=30.0`、`activity_window_s=5.0`、`cancel_converge_step_s=0.1`。
+
+### API 调用容错
+
+解决翻译阶段 API 调用异常（限流/超时/网络/认证/配额等）的容错缺失，在 `gui/resilience/` 新增容错子包：
+
+- **错误分类与异常链保真**：`DefaultErrorClassifier` 沿 `__cause__`/`__context__` 回溯根因，7 类分类码（RATE_LIMIT/AUTH_FAILURE/MODEL_NOT_FOUND/TIMEOUT/NETWORK/QUOTA_EXHAUSTED/UNKNOWN），`CredentialSanitizer` 脱敏 API Key/Bearer Token，`StructuredErrorDiagnosis` 作为对外错误唯一载体，禁止裸 `str(e)` 丢链。
+- **可重试错误自动重试**：`RetryPolicy` 指数退避（基础 2.0s、最大 30.0s、指数底 2.0、最多 3 次），退避用分片 `time.sleep` 轮询取消标志不阻塞 GUI 主线程。
+- **主备模型熔断与降级**：`CircuitBreakPolicy` 主模型故障时切换备用模型（至多 1 次，防主备循环），主备均失败则降级终止。
+- **取消优先**：`CancellationToken` 在任意阶段（含退避等待）命中取消立即收敛到 `TranslationCancelled` 终态，不出现重试与取消并发。
+
+容错配置（`TranslationOptions`）：`max_retries=3`、`retry_base_delay=2.0`、`retry_max_delay=30.0`、`retry_exponential_base=2.0`、`fallback_model=""`、`fallback_base_url=""`、`fallback_api_key=""`。
+
 ---
 
 ## 快速开始
@@ -328,6 +362,40 @@ Whether you are a graduate student, researcher, or translator, BabelDOC Studio h
 - **Adaptive Translation**
   - Automatic failover to backup model on timeout
   - Multi-engine concurrent comparison
+
+### GUI Responsiveness & Fault Tolerance
+
+To prevent GUI freezing during translation (especially the `api_call` stage), the GUI layer introduces four middleware components:
+
+- **Non-modal Notifier** (`gui/non_modal_notifier.py`): Network-paused / watchdog-timeout / translation-finished prompts use non-modal `QDialog` instead of blocking the main thread event loop.
+- **Log Throttle** (`gui/log_throttle.py`): Normal logs are batched in a 50ms merge window; error/warning levels are forwarded immediately for fidelity. Single-batch cap of 200 entries with truncation marker on overflow.
+- **Worker Lifecycle Manager** (`gui/worker_lifecycle.py`): Monotonic worker ID + one-shot terminal flag; safe cancellation of the previous task on restart (3s upper bound), with signal isolation on timeout to eliminate concurrent workers and signal interleaving.
+- **Dual-Heartbeat Freeze Detection** (`gui/fault_tolerance.py`): Progress heartbeat triggered by both log and progress events; stall beyond the threshold while the backend is still emitting indicates a UI freeze and triggers a safe stop. The daemon periodic heartbeat is for liveness only.
+
+Observable constants (`gui/main_window.py`): `LOG_MERGE_WINDOW_MS=50`, `LOG_MAX_BATCH=200`, `FREEZE_THRESHOLD_S=60.0`, `CANCEL_WAIT_TIMEOUT_S=3.0`, `HEARTBEAT_INTERVAL_S=2.0`, `WATCHDOG_CHECK_INTERVAL_MS=30000`.
+
+### Freeze False-Positive Fix
+
+Resolves systematic freeze-detection false positives during translation initialization and synchronous blocking phases (ONNX model loading, PDF layout parsing, cache initialization), preventing misjudged safe-stops that cause `Event loop is closed` cascade errors. A new `gui/freeze_guard/` subpackage provides:
+
+- **Backend Activity Window** (`backend_activity.py`): Time-window-based real-time backend activity detection, replacing the "once-true-forever" bool; falls back to inactive when no new logs arrive within the window.
+- **Exempt Phase Detection** (`exempt_phase.py`/`exempt_phase_registry.py`): Dual-strategy (stage identifier + log feature) recognition of known long synchronous init phases (ONNX loading/PDF parsing/cache init); progress-heartbeat stalls during exempt phases do not trigger freeze detection. The rule set is extensible — adding phases does not change the judge core.
+- **Freeze Judge** (`freeze_judge.py`): Orchestrates exempt → (elapsed > threshold AND backend active) → produces a diagnosis (`FreezeJudgeDiagnosis`), replacing bare bool verdicts; separation of judgment from safe-stop execution.
+- **Threshold Validator** (`threshold_validator.py`): Startup validation that freeze threshold > check interval, preventing first-check false positives.
+- **Event-Loop Safe Stopper** (`safe_stop_guard.py`): Safe-stop sets cancel flag + defers `loop.stop()` via `call_soon_threadsafe` instead of bare loop closure; `TranslationWorker.run` enhances `except RuntimeError` to recognize `Event loop is closed` and converge to the cancel terminal.
+
+Freeze monitoring config (`FreezeConfig`): `freeze_threshold_s=60.0`, `check_interval_s=30.0`, `activity_window_s=5.0`, `cancel_converge_step_s=0.1`.
+
+### API Call Resilience
+
+Resolves the missing fault tolerance for API call exceptions (rate-limit/timeout/network/auth/quota) during translation. A new `gui/resilience/` subpackage provides:
+
+- **Error Classification & Exception Chain Fidelity**: `DefaultErrorClassifier` walks `__cause__`/`__context__` to the root cause with 7 category codes (RATE_LIMIT/AUTH_FAILURE/MODEL_NOT_FOUND/TIMEOUT/NETWORK/QUOTA_EXHAUSTED/UNKNOWN); `CredentialSanitizer` masks API Key/Bearer Token; `StructuredErrorDiagnosis` is the sole error carrier — bare `str(e)` chain-loss is forbidden.
+- **Retryable Auto-Retry**: `RetryPolicy` exponential backoff (base 2.0s, max 30.0s, base 2.0, up to 3 retries); backoff uses sliced `time.sleep` polling a cancel flag without blocking the GUI main thread.
+- **Primary/Backup Circuit Break & Degrade**: `CircuitBreakPolicy` switches to the backup model on primary failure (at most once, preventing primary/backup loops); if both fail, degrades to terminal.
+- **Cancel Priority**: `CancellationToken` converges to the `TranslationCancelled` terminal immediately at any stage (including backoff waits) — no retry/cancel concurrency.
+
+Resilience config (`TranslationOptions`): `max_retries=3`, `retry_base_delay=2.0`, `retry_max_delay=30.0`, `retry_exponential_base=2.0`, `fallback_model=""`, `fallback_base_url=""`, `fallback_api_key=""`.
 
 ---
 

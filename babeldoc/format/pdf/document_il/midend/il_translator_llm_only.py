@@ -36,6 +36,12 @@ from babeldoc.utils.priority_thread_pool_executor import PriorityThreadPoolExecu
 
 logger = logging.getLogger(__name__)
 
+# 文末参考文献标题匹配（仅独立成段标题：忽略大小写/首尾空白，可选冒号后缀）
+_REFERENCE_TITLE_PATTERN = re.compile(
+    r"^(references|bibliography|works\s+cited|参考文献|参考文献列表)\s*:?\s*$",
+    re.IGNORECASE,
+)
+
 
 PROMPT_TEMPLATE = Template(
     """$role_block
@@ -177,6 +183,11 @@ class ILTranslatorLLMOnly:
         tracker = DocumentTranslateTracker()
         self.mid = 0
 
+        # skip_references 开启时一次性检测文档末尾参考文献边界；关闭时集合为空（零开销）
+        self._reference_paragraph_ids = set()
+        if getattr(self.translation_config, "skip_references", True):
+            self._reference_paragraph_ids = self._detect_reference_boundary(docs)
+
         if not self.translation_config.shared_context_cross_split_part.first_paragraph:
             # Try to find the first title paragraph
             title_paragraph = self.find_title_paragraph(docs)
@@ -256,6 +267,52 @@ class ILTranslatorLLMOnly:
             f"Translation completed. Total: {self.total_count}, Successful: {self.ok_count}, Fallback: {self.fallback_count}"
         )
 
+    def _detect_reference_boundary(self, docs: Document) -> set[int]:
+        """检测文档末尾参考文献区域，返回边界后全部段落的 id 集合。
+
+        从文档末尾向前扫描，以最后一个精确匹配参考文献标题正则的独立段落
+        为边界，收集边界之后全部段落的 id()。识别口径仅限文末 References
+        列表区域；任何异常时记录 warning 并返回空集合（安全降级为全部翻译）。
+        本方法不修改 docs。
+        """
+        try:
+            all_paragraphs: list[PdfParagraph] = [
+                paragraph for page in docs.page for paragraph in page.pdf_paragraph
+            ]
+            boundary_index = None
+            for index in range(len(all_paragraphs) - 1, -1, -1):
+                unicode_text = all_paragraphs[index].unicode
+                if unicode_text is None:
+                    continue
+                if _REFERENCE_TITLE_PATTERN.match(unicode_text.strip()):
+                    boundary_index = index
+                    break
+            if boundary_index is None:
+                return set()
+            return {
+                id(paragraph) for paragraph in all_paragraphs[boundary_index + 1 :]
+            }
+        except Exception:
+            logger.warning(
+                "reference boundary detection failed, fall back to translate all",
+                exc_info=True,
+            )
+            return set()
+
+    def _is_reference_entry(self, paragraph: PdfParagraph) -> bool:
+        """判定段落是否属于文档末尾参考文献条目（O(1) 集合查询）。
+
+        实例属性未初始化或集合为空时返回 False；任何内部异常返回 False
+        （翻译方向降级）。无副作用、不抛异常。
+        """
+        try:
+            reference_ids = getattr(self, "_reference_paragraph_ids", None)
+            if not reference_ids:
+                return False
+            return id(paragraph) in reference_ids
+        except Exception:
+            return False
+
     def _is_body_text_paragraph(self, paragraph: PdfParagraph) -> bool:
         """判断正文段落（当前仅 layout_label == 'text'）。
 
@@ -305,6 +362,10 @@ class ILTranslatorLLMOnly:
 
         # Body text check if requested
         if require_body_text and not self._is_body_text_paragraph(paragraph):
+            return False
+
+        # Reference entry check (document-end References list)
+        if self._is_reference_entry(paragraph):
             return False
 
         return True
@@ -554,6 +615,12 @@ class ILTranslatorLLMOnly:
 
             # Check basic validation
             if paragraph.debug_id is None or paragraph.unicode is None:
+                continue
+
+            # Check reference entries - advance progress bar if skipped
+            if self._is_reference_entry(paragraph):
+                if pbar:
+                    pbar.advance(1)
                 continue
 
             # Check CID paragraph - advance progress bar if filtered out

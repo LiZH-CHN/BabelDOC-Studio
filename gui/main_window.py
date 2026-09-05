@@ -1,37 +1,69 @@
 """主窗口模块"""
-import threading
-import time
-import traceback
 import logging
+import platform
+import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Dict, List, Any
+from typing import Any, TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QTimer, QObject
-from PyQt6.QtGui import QFont, QIcon, QDragEnterEvent, QDropEvent
-from PyQt6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QGroupBox, QLabel, QComboBox, QLineEdit, QPushButton,
-    QCheckBox, QSpinBox, QProgressBar, QTextEdit,
-    QFileDialog, QMessageBox, QFrame, QSizePolicy,
-    QApplication, QSplitter
-)
+if TYPE_CHECKING:
+    import openai
 
-from babeldoc.translator.translator import OpenAITranslator, parse_context_length
-from gui.config_manager import get_config, ConfigManager
-from gui.preset_models import get_preset_models, get_model_config
+from PyQt6.QtCore import QObject
+from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QThread
+from PyQt6.QtCore import QTimer
+from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtGui import QDragEnterEvent
+from PyQt6.QtGui import QDropEvent
+from PyQt6.QtGui import QFont
+from PyQt6.QtWidgets import QCheckBox
+from PyQt6.QtWidgets import QComboBox
+from PyQt6.QtWidgets import QFileDialog
+from PyQt6.QtWidgets import QFrame
+from PyQt6.QtWidgets import QGroupBox
+from PyQt6.QtWidgets import QHBoxLayout
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLineEdit
+from PyQt6.QtWidgets import QMainWindow
+from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtWidgets import QProgressBar
+from PyQt6.QtWidgets import QPushButton
+from PyQt6.QtWidgets import QSizePolicy
+from PyQt6.QtWidgets import QSpinBox
+from PyQt6.QtWidgets import QTextEdit
+from PyQt6.QtWidgets import QVBoxLayout
+from PyQt6.QtWidgets import QWidget
+
+from gui.config_manager import ConfigManager
+from gui.config_manager import get_config
+from gui.config_manager import get_config_dir
+from gui.core import AdaptiveMT
+from gui.core import CostAnalyzer
+from gui.core import ImageTranslator
+from gui.fault_tolerance import FileUnlockManager
+from gui.fault_tolerance import HeartbeatWatchdog
+from gui.freeze_guard import BackendActivityWindow
+from gui.freeze_guard import DefaultExemptPhaseDetector
+from gui.freeze_guard import EventLoopSafeStopper
+from gui.freeze_guard import ExemptPhase
+from gui.freeze_guard import ExemptPhaseRegistry
+from gui.freeze_guard import FreezeConfig
+from gui.freeze_guard import FreezeJudge
+from gui.freeze_guard import FreezeJudgeContext
+from gui.freeze_guard import FreezeVerdict
+from gui.freeze_guard import ThresholdValidator
+from gui.log_throttle import LogThrottle
+from gui.non_modal_notifier import NonModalNotifier
+from gui.notify import send_notification
+from gui.preset_models import get_preset_models
 from gui.quality_dialogs import QualityDialog
 from gui.translation_worker import TranslationWorker
-from gui.core import (
-    TermInjector, create_default_replacer, SmartTermMatcher,
-    CostAnalyzer, MultiEngineTranslator, AdaptiveMT, ImageTranslator,
-    MODEL_PRICING
-)
-from gui.fault_tolerance import (
-    HeartbeatWatchdog, WorkerHeartbeat, APIGuardian,
-    FileUnlockManager, SafeShutdownManager, DEFAULT_RETRY_CONFIG
-)
-from gui.notify import send_notification
+from gui.translator_loader import TranslatorLoader
+from gui.translator_loader import get_default_loader
+from gui.worker_lifecycle import TerminalState
+from gui.worker_lifecycle import WorkerLifecycleManager
 
 # 项目根目录
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -55,14 +87,14 @@ MIN_WINDOW_HEIGHT: int = 400
 # 定时器间隔常量（毫秒）
 # ============================================================
 MODEL_VERIFY_DELAY_MS: int = 500  # 启动时模型验证延迟
-WATCHDOG_CHECK_INTERVAL_MS: int = 2000  # 看门狗检查间隔
+WATCHDOG_CHECK_INTERVAL_MS: int = 30000  # 看门狗检查间隔（30秒，降低 CPU 开销与诊断日志频率）
 ELAPSED_TIMER_INTERVAL_MS: int = 1000  # 已用时间更新间隔
 
 
 # ============================================================
 # 超时时间常量（秒）
 # ============================================================
-WATCHDOG_TIMEOUT_S: float = 300.0  # 看门狗超时时间（5分钟）
+WATCHDOG_TIMEOUT_S: float = 300.0  # daemon 周期心跳存活阈值（保留，非冻结阈值）
 WORKER_WAIT_TIMEOUT_MS: int = 5000  # Worker 等待超时
 THREAD_WAIT_TIMEOUT_MS: int = 1000  # 线程等待超时
 CLOSE_WAIT_TIMEOUT_MS: int = 3000  # 关闭窗口时等待超时
@@ -76,6 +108,24 @@ PROGRESS_BAR_MAX: int = 100  # 进度条最大值
 
 
 # ============================================================
+# GUI 响应性可观测常量（spec 4.4 / design 2.1.3）
+# ============================================================
+# 日志合并缓冲器参数（LogThrottle）
+LOG_MERGE_WINDOW_MS: int = 50  # 日志合并窗口（毫秒），普通日志批量 append 间隔
+LOG_MAX_BATCH: int = 200  # 单批次最大日志条数，超出截断并附加合并标记
+
+# 推进心跳与冻结监测参数（HeartbeatWatchdog.is_frozen）
+PROGRESS_HEARTBEAT_INTERVAL_S: float = 0.5  # 推进心跳最小触发间隔（秒）
+FREEZE_THRESHOLD_S: float = 60.0  # 推进心跳超此时间且后台仍输出时判定冻结（必须 > 检查间隔 30s）
+
+# daemon 周期心跳间隔（_periodic_loop sleep 周期，存活判定用）
+HEARTBEAT_INTERVAL_S: float = 2.0  # daemon 周期心跳间隔（秒）
+
+# 取消等待上限（WorkerLifecycleManager.shutdown_old）
+CANCEL_WAIT_TIMEOUT_S: float = 3.0  # 重启/取消时等待旧 worker 停止的上限（秒）
+
+
+# ============================================================
 # 翻译配置常量
 # ============================================================
 DEFAULT_CHAR_COUNT: int = 5000  # 默认字符数（用于成本估算）
@@ -86,10 +136,10 @@ MAX_FILE_PREFIX_LENGTH: int = 50  # 输出文件夹名中文件名最大长度
 # ============================================================
 # 预设模型配置（动态加载）
 # ============================================================
-_models_dict: Dict[str, Dict[str, Any]] = {}
+_models_dict: dict[str, dict[str, Any]] = {}
 
 
-def _get_preset_models_dict() -> Dict[str, Dict[str, Any]]:
+def _get_preset_models_dict() -> dict[str, dict[str, Any]]:
     """获取预设模型配置字典（动态加载自配置文件）
 
     Returns:
@@ -104,7 +154,7 @@ def _get_preset_models_dict() -> Dict[str, Dict[str, Any]]:
     return _models_dict
 
 
-def _reload_preset_models() -> Dict[str, Dict[str, Any]]:
+def _reload_preset_models() -> dict[str, dict[str, Any]]:
     """重新加载预设模型配置
 
     Returns:
@@ -161,16 +211,23 @@ class ApiVerifyWorker(QThread):
     finished_ok = pyqtSignal(str)
     finished_err = pyqtSignal(str)
 
-    def __init__(self, api_key: str, base_url: str, model: str) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        model: str,
+        loader: TranslatorLoader | None = None,
+    ) -> None:
         super().__init__()
         self.api_key: str = api_key
         self.base_url: str = base_url
         self.model: str = model
+        self.loader: TranslatorLoader = loader or get_default_loader()
 
     def run(self) -> None:
         """执行 API 验证"""
         try:
-            translator = OpenAITranslator(
+            translator = self.loader.load_openai_translator()(
                 lang_in="en",
                 lang_out="zh",
                 model=self.model,
@@ -190,16 +247,23 @@ class ModelVerifyResult:
     is_available: bool
     error_message: str = ""
     verify_time: float = 0.0
+    error_category: str = ""  # auth / network / service / other
 
 
 class ModelAvailabilityChecker(QObject):
     """模型可用性检查器 - 批量验证模型是否可用"""
     finished = pyqtSignal(dict)
 
-    def __init__(self, api_key: str, timeout: float = 5.0) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        timeout: float = 5.0,
+        loader: TranslatorLoader | None = None,
+    ) -> None:
         super().__init__()
         self.api_key: str = api_key
         self.timeout: float = timeout
+        self.loader: TranslatorLoader = loader or get_default_loader()
 
     def verify_model(self, model_name: str, base_url: str) -> ModelVerifyResult:
         """验证单个模型的可用性。
@@ -214,7 +278,7 @@ class ModelAvailabilityChecker(QObject):
         import time
         start_time = time.time()
         try:
-            translator = OpenAITranslator(
+            translator = self.loader.load_openai_translator()(
                 lang_in="en",
                 lang_out="zh",
                 model=model_name,
@@ -238,30 +302,46 @@ class ModelAvailabilityChecker(QObject):
                     verify_time=elapsed,
                 )
         except Exception as e:
+            import openai  # P-03: 延迟导入，仅在实际捕获异常时需要
             elapsed = time.time() - start_time
+            error_message = f"{type(e).__name__}: {str(e)}"
+            # 区分错误类型，避免把 API Key 错误误判为模型不可用
+            if isinstance(e, openai.AuthenticationError):
+                error_category = "auth"
+            elif isinstance(e, openai.APIConnectionError):
+                error_category = "network"
+            elif isinstance(e, openai.APIStatusError):
+                error_category = "service"
+            else:
+                error_category = "other"
             return ModelVerifyResult(
                 model_name=model_name,
                 is_available=False,
-                error_message=f"{type(e).__name__}: {str(e)}",
+                error_message=error_message,
                 verify_time=elapsed,
+                error_category=error_category,
             )
 
-    def verify_all(self, models: List[Dict[str, Any]]) -> Dict[str, bool]:
-        """批量验证多个模型，返回 {model_name: is_available} 字典。
+    def verify_all(self, models: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """批量验证多个模型，返回 {model_name: {...}} 字典。
 
         Args:
             models: 模型信息列表，每个元素包含 name, base_url, model 键
 
         Returns:
-            模型名称到可用性的映射字典
+            模型名称到验证结果详情（is_available, error_category, error_message）的映射
         """
-        results: Dict[str, bool] = {}
+        results: dict[str, dict[str, Any]] = {}
         for model_info in models:
             name = model_info["name"]
             base_url = model_info["base_url"]
             model_id = model_info["model"]
             result = self.verify_model(model_id, base_url)
-            results[name] = result.is_available
+            results[name] = {
+                "is_available": result.is_available,
+                "error_category": result.error_category,
+                "error_message": result.error_message,
+            }
         # 发射完成信号
         self.finished.emit(results)
         return results
@@ -282,19 +362,38 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
         self.resize(default_w, default_h)
 
-        self.input_file: Optional[str] = None
-        self.output_dir: Optional[str] = None
-        self.worker: Optional[TranslationWorker] = None
-        self.settings_file: Path = PROJECT_ROOT / "gui_settings.json"
+        self.input_file: str | None = None
+        self.output_dir: str | None = None
+        self.worker: TranslationWorker | None = None
+        self.settings_file: Path = get_config_dir() / "gui_settings.json"
         self._pdf_page_count: int = 0
         self.config_manager: ConfigManager = get_config()
-        self._model_verify_results: Dict[str, bool] = {}
-        self._watchdog: Optional[HeartbeatWatchdog] = None
+        self._model_verify_results: dict[str, dict[str, Any]] = {}
+        self._watchdog: HeartbeatWatchdog | None = None
         self._start_time: float = 0.0
         self._last_remaining: float = -1.0
-        self.output_path: Optional[str] = None
+        self.output_path: str | None = None
 
         self._setup_ui()
+        # 响应性中间件（依赖 log_text 控件，须在 _setup_ui 之后实例化）
+        self._notifier = NonModalNotifier(self)
+        self._log_throttle = LogThrottle(self.log_text)
+        self._lcm = WorkerLifecycleManager()
+        self._backend_emitting = False
+        # 冻结误报修正组件（Constructor Injection，design 2.1.2 装配）
+        self._freeze_config = FreezeConfig(
+            freeze_threshold_s=FREEZE_THRESHOLD_S,
+            check_interval_s=WATCHDOG_CHECK_INTERVAL_MS / 1000.0,
+        )
+        self._activity_window = BackendActivityWindow(
+            self._freeze_config.activity_window_s
+        )
+        self._exempt_registry = ExemptPhaseRegistry.create_default()
+        self._exempt_detector = DefaultExemptPhaseDetector(self._exempt_registry)
+        self._safe_stopper = EventLoopSafeStopper()
+        self._freeze_judge = None
+        self._last_freeze_verdict = None
+        self._last_exempt_phase = ExemptPhase.NONE
         self._load_settings()
         self._update_adaptive_stats()
         self._schedule_model_verification()
@@ -310,14 +409,12 @@ class MainWindow(QMainWindow):
     def _verify_all_models(self) -> None:
         """验证所有DeepSeek模型的可用性"""
         try:
-            from gui.main_window import ModelAvailabilityChecker
-
             api_key = self.config_manager.config.last_session.api_key
             if not api_key:
                 return
 
             # 收集所有DeepSeek模型
-            deepseek_models: List[Dict[str, str]] = [
+            deepseek_models: list[dict[str, str]] = [
                 {"name": name, "base_url": info["base_url"], "model": info["model"]}
                 for name, info in _get_preset_models_dict().items()
                 if info.get("provider") == "DeepSeek"
@@ -337,21 +434,47 @@ class MainWindow(QMainWindow):
         except Exception as e:
             logging.getLogger(__name__).warning("模型验证启动失败: %s", e)
 
-    def _on_model_verify_finished(self, results: Dict[str, bool]) -> None:
+    def _on_model_verify_finished(self, results: dict[str, dict[str, Any]]) -> None:
         """模型验证完成后的回调。
 
         Args:
-            results: 模型名称到可用性的映射
+            results: 模型名称到验证结果详情的映射
         """
         try:
             self._model_verify_results = results
-            unavailable = [name for name, ok in results.items() if not ok]
+
+            # 按错误类型分组
+            auth_failed: list[str] = []
+            unavailable: list[str] = []
+            for name, detail in results.items():
+                if detail.get("is_available"):
+                    continue
+                if detail.get("error_category") == "auth":
+                    auth_failed.append(name)
+                else:
+                    unavailable.append(name)
+
+            # API Key 认证失败：保留模型，仅提示用户检查密钥
+            if auth_failed:
+                logging.getLogger(__name__).warning(
+                    "以下 DeepSeek 模型因 API Key 认证失败被标记为待检查，仍保留在列表中: %s",
+                    auth_failed,
+                )
+                self._notifier.notify(
+                    "model_auth_failed",
+                    "API Key 认证失败",
+                    f"以下模型验证时返回 401 认证错误，请检查 API Key 是否有效:\n{', '.join(auth_failed)}",
+                    "warning",
+                )
+
+            # 真正的不可用模型：从列表移除
             if unavailable:
                 logging.getLogger(__name__).info(
                     "以下DeepSeek模型不可用，已从列表移除: %s", unavailable
                 )
                 # 更新模型下拉列表
                 self._filter_unavailable_models(unavailable)
+
             # 清理线程
             if hasattr(self, '_model_verify_thread'):
                 self._model_verify_thread.quit()
@@ -359,7 +482,7 @@ class MainWindow(QMainWindow):
         except Exception as e:
             logging.getLogger(__name__).warning("模型验证结果处理失败: %s", e)
 
-    def _filter_unavailable_models(self, unavailable_models: List[str]) -> None:
+    def _filter_unavailable_models(self, unavailable_models: list[str]) -> None:
         """从下拉列表中移除不可用的模型。
 
         Args:
@@ -1266,7 +1389,7 @@ class MainWindow(QMainWindow):
 
     def _add_custom_model(self):
         """添加当前配置为自定义模型"""
-        model_name, ok = QLineEdit().text(), True
+        model_name, ok = "", True
         # 使用输入对话框
         from PyQt6.QtWidgets import QInputDialog
         model_name, ok = QInputDialog.getText(
@@ -1372,10 +1495,12 @@ class MainWindow(QMainWindow):
         try:
             import pymupdf
             doc = pymupdf.open(file_path)
-            page_count = len(doc)
-            doc.close()
-            self._pdf_page_count = page_count
-            self.file_info_label.setText(f"大小: {size_mb:.1f} MB | 页数: {page_count}")
+            try:
+                page_count = len(doc)
+                self._pdf_page_count = page_count
+                self.file_info_label.setText(f"大小: {size_mb:.1f} MB | 页数: {page_count}")
+            finally:
+                doc.close()
         except Exception:
             self._pdf_page_count = 0
             self.file_info_label.setText(f"大小: {size_mb:.1f} MB")
@@ -1447,6 +1572,31 @@ class MainWindow(QMainWindow):
     # 翻译控制
     # ============================================================
 
+    def _resolve_engine2_base_url(self) -> str:
+        """根据多引擎对比模型查找对应的 Base URL。
+
+        未找到预设配置时返回空字符串，由后端自行处理或报错。
+        """
+        if not hasattr(self, 'multi_model2_combo'):
+            return ""
+        model2 = self.multi_model2_combo.currentText().strip()
+        if not model2:
+            return ""
+        for preset_name, preset_cfg in _get_preset_models_dict().items():
+            if preset_cfg.get("model") == model2:
+                return preset_cfg.get("base_url", "")
+        # 常见模型兜底地址，避免空 base_url 导致协议错误
+        known_defaults = {
+            "deepseek-chat": "https://api.deepseek.com",
+            "glm-4-air": "https://open.bigmodel.cn/api/paas/v4",
+            "glm-4": "https://open.bigmodel.cn/api/paas/v4",
+            "gpt-4o-mini": "https://api.openai.com/v1",
+            "moonshot-v1-8k": "https://api.moonshot.cn/v1",
+            "qwen-plus": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen-turbo": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        }
+        return known_defaults.get(model2, "")
+
     def _start_translation(self):
         """开始翻译"""
         # 验证输入
@@ -1457,6 +1607,15 @@ class MainWindow(QMainWindow):
         api_key = self.api_key_edit.text().strip()
         if not api_key:
             QMessageBox.warning(self, "提示", "请输入 API Key")
+            return
+
+        base_url = self.base_url_edit.text().strip()
+        model = self.model_name_edit.text().strip()
+        if not base_url:
+            QMessageBox.warning(self, "提示", "请输入 Base URL")
+            return
+        if not model:
+            QMessageBox.warning(self, "提示", "请选择或输入模型名称")
             return
 
         # 收集配置
@@ -1513,16 +1672,37 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
 
-        # 输出目录：在输入文件同目录下创建 "{目标语言}_{文件名前50字符}" 文件夹
+        # 输出目录选择：用户自定义路径优先，否则使用默认行为
 
         lang_display = self.lang_out_combo.currentText()
         input_path = Path(self.input_file)
-        file_prefix = input_path.stem[:MAX_FILE_PREFIX_LENGTH]
-        output_folder_name = f"{lang_display}_{file_prefix}"
-        actual_output_dir = input_path.parent / output_folder_name
-        actual_output_dir.mkdir(exist_ok=True)
-        actual_output_dir = str(actual_output_dir)
-        self.output_dir_label.setText(f"输出: {actual_output_dir}")
+
+        if self.output_dir:
+            actual_output_dir = Path(self.output_dir)
+            logging.getLogger(__name__).info("使用用户自定义输出目录: %s", actual_output_dir)
+        else:
+            file_prefix = input_path.stem[:MAX_FILE_PREFIX_LENGTH]
+            output_folder_name = f"{lang_display}_{file_prefix}"
+            actual_output_dir = input_path.parent / output_folder_name
+            logging.getLogger(__name__).info("使用默认输出目录: %s", actual_output_dir)
+
+        try:
+            actual_output_dir.mkdir(parents=True, exist_ok=True)
+        except PermissionError as e:
+            QMessageBox.critical(
+                self, "目录创建失败",
+                f"无法创建输出目录:\n{actual_output_dir}\n\n错误: {e}\n请检查磁盘空间和写入权限。"
+            )
+            return
+        except OSError as e:
+            QMessageBox.critical(
+                self, "目录创建失败",
+                f"创建输出目录时发生错误:\n{actual_output_dir}\n\n错误: {e}"
+            )
+            return
+
+        actual_output_dir_str = str(actual_output_dir)
+        self.output_dir_label.setText(f"输出: {actual_output_dir_str}")
 
         context = ""
         for preset_name, preset_cfg in _get_preset_models_dict().items():
@@ -1538,7 +1718,7 @@ class MainWindow(QMainWindow):
             "lang_in": lang_in,
             "lang_out": lang_out,
             "input_file": self.input_file,
-            "output_dir": actual_output_dir,
+            "output_dir": actual_output_dir_str,
             "pages": self.pages_edit.text().strip() or None,
             "no_dual": not self.dual_checkbox.isChecked(),
             "no_mono": not self.mono_checkbox.isChecked(),
@@ -1554,6 +1734,8 @@ class MainWindow(QMainWindow):
             "enable_multi_engine": hasattr(self, 'multi_engine_check') and self.multi_engine_check.isChecked(),
             "multi_engine_strategy": self.multi_strategy_combo.currentText() if hasattr(self, 'multi_strategy_combo') else "balanced",
             "multi_engine_model2": self.multi_model2_combo.currentText() if hasattr(self, 'multi_model2_combo') else "glm-4-air",
+            "multi_engine_base_url2": self._resolve_engine2_base_url(),
+            "multi_engine_api_key2": api_key,
             "enable_adaptive_mt": hasattr(self, 'amt_check') and self.amt_check.isChecked(),
             "enable_ocr": hasattr(self, 'ocr_check') and self.ocr_check.isChecked(),
             "skip_references": hasattr(self, 'skip_references_check') and self.skip_references_check.isChecked(),
@@ -1567,13 +1749,23 @@ class MainWindow(QMainWindow):
         self.stage_label.setText("准备中...")
         self.progress_label.setText("正在准备翻译...")
 
-        # 确保旧 worker 已停止，避免信号干扰
+        # 确保旧 worker 已停止，避免信号干扰（使用 LCM 诊断与隔离）
         if hasattr(self, 'worker') and self.worker and self.worker.isRunning():
-            self.worker.cancel()
-            self.worker.wait(WORKER_WAIT_TIMEOUT_MS)
+            diag = self._lcm.shutdown_old(self.worker, CANCEL_WAIT_TIMEOUT_S)
+            if not diag.stopped:
+                self._on_log(
+                    f"[警告] 上一次任务仍在结束中（已隔离旧任务，等待 {diag.elapsed_s:.1f}s）"
+                )
+                self._notifier.notify(
+                    "shutdown_old",
+                    "正在等待上一次任务结束",
+                    "上一次翻译任务仍在结束中，已隔离旧任务以避免冲突。\n新任务即将启动。",
+                    "warning",
+                )
 
         # 启动工作线程
         self.worker = TranslationWorker(config)
+        self.worker.worker_id = self._lcm.register_worker(self.worker)
         self.worker.progress_updated.connect(self._on_progress)
         self.worker.stage_changed.connect(self._on_stage_changed)
         self.worker.log_message.connect(self._on_log)
@@ -1588,8 +1780,36 @@ class MainWindow(QMainWindow):
         self.worker.finished_error.connect(self._on_translation_error)
         
         # 启动心跳看门狗
-        self._watchdog = HeartbeatWatchdog(timeout=WATCHDOG_TIMEOUT_S)
+        self._watchdog = HeartbeatWatchdog(
+            timeout=WATCHDOG_TIMEOUT_S,
+            freeze_threshold=self._freeze_config.freeze_threshold_s,
+        )
+        # 阈值约束校验（spec 5.1.3 异常场景3）
+        valid, reason = ThresholdValidator.validate(self._freeze_config)
+        if not valid:
+            self._on_log(f"[错误] {reason}")
+            self._notifier.notify("config_error", "冻结监测配置非法", reason, "critical")
+            return
         self._watchdog.start(callback=self._on_watchdog_timeout)
+        # 装配冻结判定协调器（依赖 watchdog，design 2.1.2 模块4）
+        self._freeze_judge = FreezeJudge(
+            watchdog=self._watchdog,
+            activity_window=self._activity_window,
+            exempt_detector=self._exempt_detector,
+            config=self._freeze_config,
+        )
+        # 重置组件状态以备本次翻译（design 2.3.2 对象创建与销毁）
+        self._activity_window.reset()
+        self._safe_stopper.reset()
+        self._exempt_detector.reset()
+        self._last_freeze_verdict = None
+        self._last_exempt_phase = ExemptPhase.NONE
+        # 记录可观测参数（spec 5.3.1 规则3、6.4.3 推进心跳初始值）
+        self._on_log(
+            f"[信息] 冻结监测启动: 阈值={self._freeze_config.freeze_threshold_s}s "
+            f"间隔={self._freeze_config.check_interval_s}s "
+            f"活跃窗口={self._freeze_config.activity_window_s}s"
+        )
 
         # 启动看门狗定时器（每 2 秒检查心跳）
         self._watchdog_timer = QTimer(self)
@@ -1622,7 +1842,7 @@ class MainWindow(QMainWindow):
 
     def _cancel_translation(self):
         if self.worker and self.worker.isRunning():
-            self.worker.cancel()
+            self._safe_stopper.request_stop(self.worker)
             # 停止看门狗和定时器
             if self._watchdog:
                 self._watchdog.stop()
@@ -1636,11 +1856,17 @@ class MainWindow(QMainWindow):
     def _on_progress(self, text: str, percent: int):
         self.progress_label.setText(text)
         self.progress_bar.setValue(percent)
+        if self._watchdog:
+            self._watchdog.progress_heartbeat()
+        if self._exempt_detector:
+            self._exempt_detector.on_stage(text)
 
     def _on_stage_changed(self, stage_name: str, description: str):
         """阶段变化时更新阶段标签"""
         stage_cn = TRANSLATION_STAGES.get(stage_name, stage_name)
         self.stage_label.setText(stage_cn)
+        if self._exempt_detector:
+            self._exempt_detector.on_stage(stage_name)
 
     def _on_token_updated(self, prompt_tokens: int, completion_tokens: int, total_tokens: int):
         """Token 统计更新"""
@@ -1672,45 +1898,100 @@ class MainWindow(QMainWindow):
             self._on_log(f"[术语] 已应用 {count} 条术语替换")
 
     def _on_heartbeat(self):
-        """心跳信号处理 - 重置看门狗"""
+        """心跳信号处理 - 重置 daemon 周期心跳"""
         if self._watchdog:
             self._watchdog.heartbeat()
 
     def _check_watchdog(self):
-        """看门狗定时检查（由 QTimer 驱动）"""
-        if self._watchdog:
-            self._watchdog.check_and_act()
+        """看门狗定时检查（由 QTimer 驱动）：存活判定 + 冻结判定联动"""
+        if not self._watchdog:
+            return
+        self._watchdog.check_and_act()
+        if not self._freeze_judge:
+            return
+        context = FreezeJudgeContext(triggered_at=time.monotonic())
+        diagnosis = self._freeze_judge.judge(context)
+        if diagnosis.verdict is not self._last_freeze_verdict:
+            self._last_freeze_verdict = diagnosis.verdict
+            self._log_throttle.append("信息", diagnosis.to_log_line())
+        if diagnosis.verdict is FreezeVerdict.FROZEN:
+            logging.getLogger(__name__).warning(
+                "检测到 GUI 冻结（推进心跳超 %.1fs 且后台仍输出），执行安全停止",
+                self._freeze_config.freeze_threshold_s,
+            )
+            self._on_log("[错误] 检测到界面冻结（后台仍在运行但界面无响应），执行安全停止")
+            self._cancel_translation()
+            self._notifier.notify(
+                "watchdog_timeout",
+                "界面冻结",
+                "检测到界面冻结，已自动停止翻译。\n请检查系统资源或重启应用。",
+                "warning",
+            )
 
     def _on_retry_happened(self, attempt: int, delay: float, error: str):
         """重试信号处理 - 更新日志"""
         self._on_log(f"[警告] 检测到限流/超时，第 {attempt} 次自动重试（等待 {delay:.1f}s）: {error[:80]}")
 
     def _on_network_paused(self, reason: str):
-        """网络暂停信号处理 - 弹窗警告"""
+        """网络暂停信号处理 - 非模态提示"""
         self._on_log(f"[错误] 网络异常：{reason}。翻译已暂停，等待网络恢复...")
-        # 显示非模态提示（不阻塞翻译线程）
-        QMessageBox.warning(
-            self,
+        self._notifier.notify(
+            "network_paused",
             "网络异常 - 翻译已暂停",
             f"检测到网络连接异常，翻译已自动暂停。\n\n"
             f"原因：{reason}\n\n"
             f"翻译将在网络恢复后自动继续，请检查网络连接。",
+            "warning",
         )
 
     def _on_network_resumed(self):
         """网络恢复信号处理"""
         self._on_log("[成功] 网络恢复，继续翻译（将自动重试失败的段落）")
+        self._notifier.dismiss("network_paused")
 
     def _on_watchdog_timeout(self):
-        """看门狗超时 - 安全停止"""
+        """看门狗超时 - 安全停止（非模态提示）"""
         self._on_log("[错误] 翻译任务超时（300秒无响应），执行安全停止...")
         self._cancel_translation()
-        QMessageBox.warning(self, "超时", "翻译任务长时间无响应，已自动停止。\n请检查网络连接或降低 QPS 设置后重试。")
+        self._notifier.notify(
+            "watchdog_timeout",
+            "超时",
+            "翻译任务长时间无响应，已自动停止。\n请检查网络连接或降低 QPS 设置后重试。",
+            "warning",
+        )
 
     def _on_log(self, message: str):
         from PyQt6.QtCore import QTime
         timestamp = QTime.currentTime().toString("hh:mm:ss")
-        self.log_text.append(f"[{timestamp}] {message}")
+        level = self._parse_log_level(message)
+        formatted = f"[{timestamp}] {message}"
+        # 根因2 修复：日志源也更新推进心跳（与 _on_progress 对称）
+        if self._watchdog:
+            self._watchdog.progress_heartbeat()
+        # 根因1 修复：刷新活跃窗口（替代 _backend_emitting = True）
+        if self._activity_window:
+            self._activity_window.on_log()
+        # 豁免阶段日志特征识别
+        if self._exempt_detector:
+            prev_phase = self._exempt_detector.current_phase()
+            self._exempt_detector.on_log(message)
+            new_phase = self._exempt_detector.current_phase()
+            if new_phase is not prev_phase and new_phase is ExemptPhase.ONNX_LOADING:
+                self._notifier.notify(
+                    "onnx_loading",
+                    "加载布局模型",
+                    "正在加载 ONNX 布局模型，首次加载可能需要数分钟至十余分钟，请耐心等待...",
+                    "info",
+                )
+        self._log_throttle.append(level, formatted)
+
+    def _parse_log_level(self, message: str) -> str:
+        """从 message 前缀解析日志级别（关键级别保真直发）。"""
+        if message.startswith("[错误]"):
+            return "错误"
+        if message.startswith("[警告]"):
+            return "警告"
+        return "信息"
 
     def _update_elapsed_time(self):
         """定时更新已用时间显示（基于 Worker 动态估算的剩余时间）"""
@@ -1741,6 +2022,32 @@ class MainWindow(QMainWindow):
                 self.time_label.setText(f"{elapsed_str} / --")
 
     def _on_translation_success(self, output_path: str, stats: dict):
+        # 按 worker_id 过滤过期信号，重复终态直接 return（spec 5.2.1 规则5b）
+        wid = self.worker.worker_id if self.worker else -1
+        if not self._lcm.finalize(wid, TerminalState.SUCCESS):
+            logging.getLogger(__name__).info(
+                "忽略过期 success 信号 (worker_id=%d)", wid
+            )
+            return
+        self._activity_window.reset()
+        self._safe_stopper.reset()
+        from gui.translator_backend import _validate_output_file
+        valid, err_msg = _validate_output_file(output_path)
+        if not valid:
+            self._on_log(f"[错误] 输出文件异常: {err_msg}")
+            self.start_btn.setEnabled(True)
+            self.cancel_btn.setEnabled(False)
+            self.stage_label.setText("错误")
+            self.progress_label.setText("输出文件异常")
+            self._notifier.notify(
+                "output_invalid",
+                "输出文件异常",
+                f"翻译流程已完成，但输出文件校验失败:\n\n{err_msg}\n\n"
+                f"可能原因: 文件被安全软件删除、磁盘空间不足、或临时文件清理异常。",
+                "critical",
+            )
+            return
+
         self.start_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.progress_bar.setValue(100)
@@ -1765,7 +2072,7 @@ class MainWindow(QMainWindow):
         completion_tokens = stats.get("completion_tokens", 0)
         model = stats.get("model", "unknown")
 
-        self._on_log(f"[成功] 翻译完成!")
+        self._on_log("[成功] 翻译完成!")
         self._on_log(f"[统计] 总耗时: {int(total_time)}秒")
         self._on_log(f"[统计] Token: {total_tokens}")
         self._on_log(f"[统计] 输出: {output_path}")
@@ -1798,15 +2105,33 @@ class MainWindow(QMainWindow):
 
         self.output_path = output_path
 
+        # 自动打开输出目录（如果用户勾选了该选项）
+        if self.auto_open_output_check.isChecked():
+            self._open_output_dir()
+
         # 系统通知（窗口非活跃时提醒用户）
         send_notification(
             "BabelDOC 翻译完成",
             f"文件: {Path(output_path).name}\n耗时: {int(total_time)}秒 | Token: {total_tokens}",
         )
 
-        QMessageBox.information(self, "完成", f"翻译已完成!\n\n输出文件: {output_path}")
+        self._notifier.notify(
+            "translation_finished",
+            "完成",
+            f"翻译已完成!\n\n输出文件: {output_path}",
+            "info",
+        )
 
     def _on_translation_error(self, error_msg: str):
+        # 按 worker_id 过滤过期信号，重复终态直接 return（spec 5.2.1 规则5b）
+        wid = self.worker.worker_id if self.worker else -1
+        if not self._lcm.finalize(wid, TerminalState.ERROR):
+            logging.getLogger(__name__).info(
+                "忽略过期 error 信号 (worker_id=%d)", wid
+            )
+            return
+        self._activity_window.reset()
+        self._safe_stopper.reset()
         self.start_btn.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         self.stage_label.setText("错误")
@@ -1830,25 +2155,51 @@ class MainWindow(QMainWindow):
         # 系统通知（窗口非活跃时提醒用户）
         send_notification("BabelDOC 翻译失败", f"错误: {error_msg[:100]}")
 
-        QMessageBox.critical(self, "翻译失败", error_msg)
+        self._notifier.notify(
+            "translation_finished",
+            "翻译失败",
+            error_msg,
+            "critical",
+        )
 
     def _open_output_dir(self):
-        """打开输出目录（安全模式）"""
+        """打开输出目录（安全模式，跨平台）"""
         if not self.auto_open_output_check.isChecked():
             QMessageBox.information(
                 self, "提示", "自动打开输出目录功能已禁用。\n请在设置中启用后再试。"
             )
             return
+
+        def _launch_file_manager(target_path: str, select_file: bool = False):
+            """跨平台启动文件管理器。"""
+            system = platform.system()
+            if system == "Windows":
+                if select_file:
+                    subprocess.Popen(
+                        ["explorer", "/select,", target_path],
+                        shell=False,
+                        creationflags=0,
+                    )
+                else:
+                    subprocess.Popen(
+                        ["explorer", target_path],
+                        shell=False,
+                        creationflags=0,
+                    )
+            elif system == "Darwin":
+                if select_file:
+                    subprocess.Popen(["open", "-R", target_path])
+                else:
+                    subprocess.Popen(["open", target_path])
+            else:  # Linux 及其他
+                subprocess.Popen(["xdg-open", target_path])
+
         try:
             # 1. 优先使用用户选择的输出目录
             if self.output_dir:
                 output_dir = Path(self.output_dir)
                 if output_dir.exists():
-                    subprocess.Popen(
-                        ["explorer", str(output_dir)],
-                        shell=False,
-                        creationflags=0,
-                    )
+                    _launch_file_manager(str(output_dir))
                     return
 
             # 2. 回退到已翻译的输出文件所在目录
@@ -1856,37 +2207,26 @@ class MainWindow(QMainWindow):
             if output_path:
                 output_path = Path(output_path)
                 if output_path.exists():
-                    subprocess.Popen(
-                        ["explorer", "/select,", str(output_path)],
-                        shell=False,
-                        creationflags=0,
-                    )
+                    _launch_file_manager(str(output_path), select_file=True)
                     return
                 # 输出文件不存在，尝试其父目录
                 if output_path.parent.exists():
-                    subprocess.Popen(
-                        ["explorer", str(output_path.parent)],
-                        shell=False,
-                        creationflags=0,
-                    )
+                    _launch_file_manager(str(output_path.parent))
                     return
 
             # 3. 回退到输入文件所在目录
             if self.input_file:
                 input_dir = Path(self.input_file).parent
                 if input_dir.exists():
-                    subprocess.Popen(
-                        ["explorer", str(input_dir)],
-                        shell=False,
-                        creationflags=0,
-                    )
+                    _launch_file_manager(str(input_dir))
                     return
 
             # 4. 都没有则提示
             QMessageBox.information(self, "提示", "暂无输出目录，请先选择输入文件")
 
         except FileNotFoundError:
-            QMessageBox.warning(self, "错误", "找不到文件资源管理器 (explorer.exe)")
+            fm_name = {"Windows": "explorer.exe", "Darwin": "open", "Linux": "xdg-open"}.get(platform.system(), "文件管理器")
+            QMessageBox.warning(self, "错误", f"找不到文件资源管理器 ({fm_name})")
         except PermissionError:
             QMessageBox.warning(self, "错误", "权限不足，无法打开目录")
         except Exception as e:
@@ -1899,8 +2239,10 @@ class MainWindow(QMainWindow):
 
     def _import_ai_glossary(self):
         """导入预置多领域术语库"""
-        from gui.core.ai_glossary import get_all_terms, get_domains, get_sub_domains
         from gui.core import GlossaryManager
+        from gui.core.ai_glossary import get_all_terms
+        from gui.core.ai_glossary import get_domains
+        from gui.core.ai_glossary import get_sub_domains
 
         all_domains = get_domains()
         domain_list = "\n".join(f"  - {d}" for d in all_domains)
@@ -2210,7 +2552,7 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            with open(self.settings_file, 'r', encoding='utf-8') as f:
+            with open(self.settings_file, encoding='utf-8') as f:
                 settings = json.load(f)
 
             # 恢复供应商筛选
@@ -2250,11 +2592,17 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         """关闭窗口时停止工作线程并自动保存设置"""
         if self.worker and self.worker.isRunning():
-            self.worker.cancel()
-            self.worker.wait(CLOSE_WAIT_TIMEOUT_MS)
+            self._lcm.shutdown_old(self.worker, CANCEL_WAIT_TIMEOUT_S)
+        self._notifier.dismiss_all()
         # 自动保存设置（静默保存，不阻塞关闭）
         try:
             self._save_settings(silent=True)
         except Exception as e:
             logging.getLogger(__name__).warning("关闭时保存设置失败: %s", e)
+        # P-11: 清理系统托盘图标，避免僵尸进程
+        try:
+            from gui.notify import cleanup_tray
+            cleanup_tray()
+        except Exception:
+            pass
         event.accept()

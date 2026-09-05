@@ -513,6 +513,18 @@ class OpenAITranslator(BaseTranslator):
         thinking=None,
         context_length: int | None = None,
     ):
+        # 提前校验关键参数，避免生成无意义的网络请求或空指针异常
+        if not model or not str(model).strip():
+            raise ValueError("OpenAITranslator 初始化失败：model 不能为空")
+        if not base_url or not str(base_url).strip():
+            raise ValueError(f"OpenAITranslator 初始化失败：base_url 不能为空 (model={model})")
+        base_url = str(base_url).strip()
+        model = str(model).strip()
+        if not (base_url.startswith("http://") or base_url.startswith("https://")):
+            raise ValueError(
+                f"OpenAITranslator 初始化失败：base_url 必须以 http:// 或 https:// 开头 (base_url={base_url})"
+            )
+
         super().__init__(lang_in, lang_out, ignore_cache)
         self.options = {"temperature": 0}  # 随机采样可能会打断公式标记
         self.extra_body = {}

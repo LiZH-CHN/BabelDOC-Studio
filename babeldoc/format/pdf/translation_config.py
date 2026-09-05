@@ -217,6 +217,7 @@ class TranslationConfig:
         metadata_extra_data: str | None = None,
         term_pool_max_workers: int | None = None,
         disable_same_text_fallback: bool = False,
+        skip_references: bool = True,
     ):
         self.translator = translator
         self.term_extraction_translator = term_extraction_translator or translator
@@ -300,10 +301,30 @@ class TranslationConfig:
         Path(working_dir).mkdir(parents=True, exist_ok=True)
 
         if output_dir is None:
-            output_dir = Path.cwd()
-        self.output_dir = output_dir
+            if input_file:
+                output_dir = Path(input_file).parent
+                logger.warning(
+                    f"output_dir not specified, defaulting to input file directory: {output_dir}"
+                )
+            else:
+                raise ValueError(
+                    "TranslationConfig: output_dir must be specified when input_file is not available."
+                )
+        self.output_dir = Path(output_dir)
 
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
+        try:
+            Path(output_dir).mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise ValueError(
+                f"TranslationConfig: failed to create output directory {output_dir}: {e}"
+            ) from e
+
+        _work = Path(self.working_dir).resolve()
+        _out = Path(self.output_dir).resolve()
+        if _work == _out or _work.is_relative_to(_out):
+            raise ValueError(
+                f"working_dir {_work} must not equal or be inside output_dir {_out}"
+            )
 
         if not doc_layout_model:
             from babeldoc.docvision.doclayout import DocLayoutModel
@@ -376,6 +397,7 @@ class TranslationConfig:
             "cache_hit_prompt_tokens": 0,
         }
         self.disable_same_text_fallback = disable_same_text_fallback
+        self.skip_references = skip_references
 
         if self.ocr_workaround:
             self.remove_non_formula_lines = False
@@ -469,8 +491,15 @@ class TranslationConfig:
             for part_index in list(self._part_working_dirs.keys()):
                 self.cleanup_part_working_dir(part_index)
             if self._is_temp_dir:
-                logger.info(f"cleanup temp files: {self.working_dir}")
-                shutil.rmtree(self.working_dir, ignore_errors=True)
+                _work = Path(self.working_dir).resolve()
+                _out = Path(self.output_dir).resolve()
+                if _work == _out or _work.is_relative_to(_out):
+                    logger.error(
+                        f"Refuse to rmtree working_dir {_work}: inside output_dir {_out}"
+                    )
+                else:
+                    logger.info(f"cleanup temp files: {self.working_dir}")
+                    shutil.rmtree(self.working_dir, ignore_errors=True)
         except Exception:
             logger.exception("Error cleaning up temporary files")
 

@@ -571,6 +571,17 @@ def _subset_fonts_process(pdf_path, output_path):
         os._exit(1)
 
 
+def _cleanup_temp_files(*paths: str) -> None:
+    """安全清理临时文件，不因单个文件清理失败而中断。"""
+    for p in paths:
+        try:
+            path_obj = Path(p)
+            if path_obj.exists():
+                path_obj.unlink()
+        except OSError:
+            logger.debug(f"Failed to clean up temp file {p}")
+
+
 def _save_pdf_clean_process(
     pdf_path,
     output_path,
@@ -1291,6 +1302,41 @@ class PDFCreater:
             return original_pdf
 
     @staticmethod
+    def _atomic_save_pdf(
+        pdf,
+        output_path,
+        *,
+        garbage=1,
+        deflate=True,
+        clean=False,
+        deflate_fonts=True,
+        linear=False,
+    ) -> None:
+        """Atomically save PDF to output_path via same-directory temp file + os.replace.
+
+        On success: output_path holds the complete PDF; .tmp.part is removed.
+        On failure: output_path is left untouched (existing file preserved);
+        .tmp.part is cleaned up; the original exception is re-raised.
+        """
+        tmp_path = str(Path(output_path).with_suffix(".tmp.part"))
+        try:
+            pdf.save(
+                tmp_path,
+                garbage=garbage,
+                deflate=deflate,
+                clean=clean,
+                deflate_fonts=deflate_fonts,
+                linear=linear,
+            )
+            os.replace(tmp_path, output_path)
+        except Exception:
+            try:
+                Path(tmp_path).unlink(missing_ok=True)
+            except OSError:
+                logger.debug(f"Failed to clean up temp part file {tmp_path}")
+            raise
+
+    @staticmethod
     def save_pdf_with_timeout(
         pdf: pymupdf.Document,
         output_path: str,
@@ -1319,6 +1365,16 @@ class PDFCreater:
         Returns:
             True if saved with clean=True successfully, False if fallback to clean=False was used
         """
+        # 确保输出目录存在
+        output_dir = Path(output_path).parent
+        if not output_dir.exists():
+            try:
+                output_dir.mkdir(parents=True, exist_ok=True)
+                logger.info(f"自动创建输出目录: {output_dir}")
+            except OSError as e:
+                logger.error(f"无法创建输出目录 {output_dir}: {e}")
+                raise
+
         # Create temporary file paths
         temp_input = str(
             translation_config.get_working_file_path(f"temp_save_input_{tag}.pdf")
@@ -1351,11 +1407,12 @@ class PDFCreater:
         while process.is_alive():
             if time.time() - start_time > timeout:
                 logger.warning(
-                    f"PDF save with clean={clean} timeout after {timeout} seconds, terminating subprocess"
+                    f"PDF save with clean={clean} timeout after {timeout} seconds, "
+                    f"terminating subprocess, output_path={output_path}"
                 )
                 process.terminate()
                 try:
-                    process.join(5)  # Give it 5 seconds to clean up
+                    process.join(5)
                     if process.is_alive():
                         logger.warning("Subprocess did not terminate, killing it")
                         process.kill()
@@ -1367,10 +1424,18 @@ class PDFCreater:
                 except Exception as e:
                     logger.error(f"Error terminating PDF save process: {e}")
 
+                # 清理临时文件（超时后可能残留截断文件）
+                _cleanup_temp_files(temp_input, temp_output)
+
                 # Fallback to save without clean parameter
-                logger.info("Falling back to save with clean=False")
+                logger.info(
+                    f"Falling back to save with clean=False for "
+                    f"output_path={output_path}, "
+                    f"elapsed={time.time() - start_time:.1f}s"
+                )
                 try:
-                    pdf.save(
+                    PDFCreater._atomic_save_pdf(
+                        pdf,
                         output_path,
                         garbage=garbage,
                         deflate=deflate,
@@ -1378,11 +1443,26 @@ class PDFCreater:
                         deflate_fonts=deflate_fonts,
                         linear=linear,
                     )
+                    logger.info(
+                        f"Fallback save (clean=False) succeeded: {output_path}"
+                    )
                     return False
                 except Exception as e:
-                    logger.error(f"Error in fallback save: {e}")
-                    # Last resort: basic save
-                    pdf.save(output_path)
+                    logger.error(
+                        f"Fallback save (clean=False) failed for {output_path}: {e}",
+                        exc_info=True,
+                    )
+                    try:
+                        PDFCreater._atomic_save_pdf(pdf, output_path)
+                        logger.warning(
+                            f"Last-resort minimal save succeeded: {output_path}"
+                        )
+                    except Exception as e2:
+                        logger.error(
+                            f"All save attempts failed for {output_path}: {e2}",
+                            exc_info=True,
+                        )
+                        raise
                     return False
 
             time.sleep(0.5)  # Check every half second
@@ -1406,18 +1486,26 @@ class PDFCreater:
                 return True
             except Exception as e:
                 logger.error(f"Error copying saved PDF: {e}")
-                pdf.save(output_path)  # Fallback to direct save
+                PDFCreater._atomic_save_pdf(pdf, output_path)  # Fallback to direct save
                 return False
             finally:
                 Path(temp_input).unlink()
                 Path(temp_output).unlink()
+                try:
+                    Path(output_path).with_suffix(".tmp.part").unlink(missing_ok=True)
+                except OSError:
+                    logger.debug(f"Failed to clean up .tmp.part for {output_path}")
         else:
             logger.warning(
-                f"PDF save with clean={clean} failed with exit code {exit_code} or produced empty file"
+                f"PDF save with clean={clean} failed with exit code {exit_code} "
+                f"or produced empty file, output_path={output_path}"
             )
+            # 清理临时文件
+            _cleanup_temp_files(temp_input, temp_output)
             # Fallback to save without clean parameter
             try:
-                pdf.save(
+                PDFCreater._atomic_save_pdf(
+                    pdf,
                     output_path,
                     garbage=garbage,
                     deflate=deflate,
@@ -1425,10 +1513,25 @@ class PDFCreater:
                     deflate_fonts=deflate_fonts,
                     linear=linear,
                 )
+                logger.info(
+                    f"Fallback save (clean=False) succeeded: {output_path}"
+                )
             except Exception as e:
-                logger.error(f"Error in fallback save: {e}")
-                # Last resort: basic save
-                pdf.save(output_path)
+                logger.error(
+                    f"Fallback save (clean=False) failed for {output_path}: {e}",
+                    exc_info=True,
+                )
+                try:
+                    PDFCreater._atomic_save_pdf(pdf, output_path)
+                    logger.warning(
+                        f"Last-resort minimal save succeeded: {output_path}"
+                    )
+                except Exception as e2:
+                    logger.error(
+                        f"All save attempts failed for {output_path}: {e2}",
+                        exc_info=True,
+                    )
+                    raise
 
             return False
 
@@ -1506,94 +1609,117 @@ class PDFCreater:
                 SAVE_PDF_STAGE_NAME,
                 2,
             ) as pbar:
+                mono_saved = False
                 if not translation_config.no_mono:
-                    if translation_config.debug:
+                    try:
+                        if translation_config.debug:
+                            translation_config.raise_if_cancelled()
+                            pdf.save(
+                                f"{mono_out_path}.decompressed.pdf",
+                                expand=True,
+                                pretty=True,
+                            )
                         translation_config.raise_if_cancelled()
-                        pdf.save(
-                            f"{mono_out_path}.decompressed.pdf",
-                            expand=True,
-                            pretty=True,
+                        self.save_pdf_with_timeout(
+                            pdf,
+                            mono_out_path,
+                            translation_config,
+                            garbage=gc_level,
+                            deflate=True,
+                            clean=not translation_config.skip_clean,
+                            deflate_fonts=True,
+                            linear=False,
+                            tag="mono",
                         )
-                    translation_config.raise_if_cancelled()
-                    self.save_pdf_with_timeout(
-                        pdf,
-                        mono_out_path,
-                        translation_config,
-                        garbage=gc_level,
-                        deflate=True,
-                        clean=not translation_config.skip_clean,
-                        deflate_fonts=True,
-                        linear=False,
-                        tag="mono",
-                    )
+                        mono_saved = True
+                    except Exception:
+                        logger.exception(
+                            "Failed to save mono PDF, stage=mono, "
+                            "check_font_exists=%s, input=%s",
+                            check_font_exists,
+                            translation_config.input_file,
+                        )
+                        raise
                 pbar.advance()
                 dual_out_path = None
                 if not translation_config.no_dual:
-                    dual_out_path = translation_config.get_output_file_path(
-                        f"{basename}{debug_suffix}.{translation_config.lang_out}.dual.pdf",
-                    )
-                    translation_config.raise_if_cancelled()
-                    original_pdf = pymupdf.open(self.original_pdf_path)
-
-                    if translation_config.debug:
-                        translation_config.raise_if_cancelled()
-                        try:
-                            original_pdf = self.write_debug_info(
-                                original_pdf, translation_config
-                            )
-                        except Exception:
-                            logger.warning(
-                                "Failed to write debug info to dual PDF",
-                                exc_info=True,
-                            )
-
-                    if (
-                        self.translation_config.only_include_translated_page
-                        and should_removed_page
-                    ):
-                        original_pdf.delete_pages(should_removed_page)
-                    translated_pdf = pdf
-
-                    # Choose between alternating pages and side-by-side format
-                    # Default to side-by-side if not specified
-                    use_alternating_pages = (
-                        translation_config.use_alternating_pages_dual
-                    )
-
-                    if use_alternating_pages:
-                        # Create a dual PDF with alternating pages (original and translation)
-                        dual = self.create_alternating_pages_dual_pdf(
-                            original_pdf,
-                            translated_pdf,
-                            translation_config,
+                    try:
+                        dual_out_path = translation_config.get_output_file_path(
+                            f"{basename}{debug_suffix}.{translation_config.lang_out}.dual.pdf",
                         )
-                    else:
-                        # Create a dual PDF with side-by-side pages (original and translation)
-                        dual = self.create_side_by_side_dual_pdf(
-                            original_pdf,
-                            translated_pdf,
+                        translation_config.raise_if_cancelled()
+                        original_pdf = pymupdf.open(self.original_pdf_path)
+
+                        if translation_config.debug:
+                            translation_config.raise_if_cancelled()
+                            try:
+                                original_pdf = self.write_debug_info(
+                                    original_pdf, translation_config
+                                )
+                            except Exception:
+                                logger.warning(
+                                    "Failed to write debug info to dual PDF",
+                                    exc_info=True,
+                                )
+
+                        if (
+                            self.translation_config.only_include_translated_page
+                            and should_removed_page
+                        ):
+                            original_pdf.delete_pages(should_removed_page)
+                        translated_pdf = pdf
+
+                        # Choose between alternating pages and side-by-side format
+                        # Default to side-by-side if not specified
+                        use_alternating_pages = (
+                            translation_config.use_alternating_pages_dual
+                        )
+
+                        if use_alternating_pages:
+                            # Create a dual PDF with alternating pages (original and translation)
+                            dual = self.create_alternating_pages_dual_pdf(
+                                original_pdf,
+                                translated_pdf,
+                                translation_config,
+                            )
+                        else:
+                            # Create a dual PDF with side-by-side pages (original and translation)
+                            dual = self.create_side_by_side_dual_pdf(
+                                original_pdf,
+                                translated_pdf,
+                                dual_out_path,
+                                translation_config,
+                            )
+
+                        self.save_pdf_with_timeout(
+                            dual,
                             dual_out_path,
                             translation_config,
+                            garbage=gc_level,
+                            deflate=True,
+                            clean=not translation_config.skip_clean,
+                            deflate_fonts=True,
+                            linear=False,
+                            tag="dual",
                         )
-
-                    self.save_pdf_with_timeout(
-                        dual,
-                        dual_out_path,
-                        translation_config,
-                        garbage=gc_level,
-                        deflate=True,
-                        clean=not translation_config.skip_clean,
-                        deflate_fonts=True,
-                        linear=False,
-                        tag="dual",
-                    )
-                    if translation_config.debug:
-                        translation_config.raise_if_cancelled()
-                        dual.save(
-                            f"{dual_out_path}.decompressed.pdf",
-                            expand=True,
-                            pretty=True,
+                        if translation_config.debug:
+                            translation_config.raise_if_cancelled()
+                            dual.save(
+                                f"{dual_out_path}.decompressed.pdf",
+                                expand=True,
+                                pretty=True,
+                            )
+                    except Exception:
+                        logger.exception(
+                            "Failed to save dual PDF, stage=dual, "
+                            "check_font_exists=%s, mono_already_saved=%s, "
+                            "mono_path=%s, input=%s",
+                            check_font_exists,
+                            mono_saved,
+                            mono_out_path,
+                            translation_config.input_file,
                         )
+                        raise
                 pbar.advance()
             if self.translation_config.no_mono:
                 mono_out_path = None
@@ -1620,11 +1746,10 @@ class PDFCreater:
             )
         except Exception:
             logger.exception(
-                "Failed to create PDF: %s",
+                "Failed to create PDF, check_font_exists=%s, input=%s",
+                check_font_exists,
                 translation_config.input_file,
             )
-            if not check_font_exists:
-                return self.write(translation_config, True)
             raise
 
     def update_page_content_stream(

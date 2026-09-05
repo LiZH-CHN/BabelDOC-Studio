@@ -193,3 +193,24 @@ The concept of 数据科学 involves extracting insights from data.
         result = OpenAITranslator._extract_translation_from_output(output, "data science")
         assert "数据科学" in result
         assert result != "data science"
+
+class TestOpenAITranslatorInitValidation:
+    """测试 OpenAITranslator 初始化参数校验"""
+
+    def test_empty_model_raises(self):
+        with pytest.raises(ValueError, match="model 不能为空"):
+            OpenAITranslator("en", "zh", "", "https://api.example.com/v1")
+
+    def test_empty_base_url_raises(self):
+        with pytest.raises(ValueError, match="base_url 不能为空"):
+            OpenAITranslator("en", "zh", "gpt-4", "")
+
+    def test_invalid_base_url_protocol_raises(self):
+        with pytest.raises(ValueError, match="base_url 必须以 http:// 或 https:// 开头"):
+            OpenAITranslator("en", "zh", "gpt-4", "api.example.com/v1")
+
+    def test_valid_init_succeeds(self):
+        t = OpenAITranslator(
+            "en", "zh", "gpt-4", "https://api.example.com/v1", api_key="sk-test"
+        )
+        assert t.model == "gpt-4"

@@ -5,11 +5,12 @@
 3. PDF 文件强制解锁
 """
 
-import time
 import functools
 import gc
 import logging
-from typing import Callable, Optional
+import time
+import warnings
+from collections.abc import Callable
 from pathlib import Path
 
 logger = logging.getLogger('BabelDOC.FaultTolerance')
@@ -27,7 +28,7 @@ class RetryConfig:
         base_delay: float = 2.0,
         max_delay: float = 30.0,
         exponential_base: float = 2.0,
-        retryable_status_codes: tuple = (429, 504, 502, 503, 500),
+        retryable_status_codes: tuple = (429, 504, 502, 503),
         retryable_exceptions: tuple = (),
     ):
         self.max_retries = max_retries
@@ -48,8 +49,8 @@ DEFAULT_RETRY_CONFIG = RetryConfig(
 )
 
 
-def retry_with_backoff(config: Optional[RetryConfig] = None,
-                       on_retry: Optional[Callable] = None):
+def retry_with_backoff(config: RetryConfig | None = None,
+                       on_retry: Callable | None = None):
     """
     指数退避重试装饰器
     
@@ -125,7 +126,7 @@ class APIGuardian:
     封装了带重试的 API 调用逻辑
     """
     
-    def __init__(self, retry_config: Optional[RetryConfig] = None):
+    def __init__(self, retry_config: RetryConfig | None = None):
         self.config = retry_config or DEFAULT_RETRY_CONFIG
         self.retry_count = 0
         self.last_error = None
@@ -159,50 +160,95 @@ class APIGuardian:
 class HeartbeatWatchdog:
     """
     心跳看门狗
-    - Worker 定期发送心跳
+    - Worker 定期发送 daemon 周期心跳（存活判定）
+    - 推进心跳由翻译推进事件触发（冻结判定）
     - 主界面监控心跳，超时则安全停止
+
+    双心跳机制（design 2.3.2）：
+    - _last_heartbeat: daemon 周期心跳，仅用于存活判定
+    - _last_progress_heartbeat: 推进心跳，用于冻结判定
     """
-    
-    def __init__(self, timeout: float = 10.0):
+
+    def __init__(self, timeout: float = 10.0,
+                 freeze_threshold: float = 60.0):
         """
         Args:
-            timeout: 超时时间（秒），超过此时间未收到心跳则触发安全停止
+            timeout: daemon 周期心跳存活阈值（秒），超过此时间未收到周期
+                     心跳则触发安全停止（保留，非冻结阈值）
+            freeze_threshold: 推进心跳冻结阈值（秒），推进心跳超此时间
+                              且后台仍在输出时判定冻结。
+                              默认值 60s，避免 1.5s 默认值导致正常初始化阶段被误杀。
         """
         self.timeout = timeout
+        self.freeze_threshold = freeze_threshold
         self._last_heartbeat = 0.0
+        self._last_progress_heartbeat = 0.0
         self._is_running = False
         self._callback = None
-    
+
     def start(self, callback: Callable = None):
         """启动看门狗监控"""
         self._is_running = True
         self._last_heartbeat = time.monotonic()
+        self._last_progress_heartbeat = time.monotonic()
         self._callback = callback
-    
+
     def stop(self):
         """停止监控"""
         self._is_running = False
-    
+
     def heartbeat(self):
-        """发送心跳信号"""
+        """发送 daemon 周期心跳信号（仅用于存活判定）。"""
         self._last_heartbeat = time.monotonic()
-    
+
+    def progress_heartbeat(self):
+        """发送推进心跳：由翻译推进事件（日志/进度 emit）触发（spec 6.2.1）。"""
+        self._last_progress_heartbeat = time.monotonic()
+
+    def progress_elapsed(self) -> float:
+        """返回推进心跳至今的间隙（秒，单调时钟，design 2.2.2 改造接口）。
+
+        供 FreezeJudge 查询推进心跳间隙，避免直接访问私有字段。
+        """
+        return time.monotonic() - self._last_progress_heartbeat
+
+    def is_frozen(self, backend_emitting: bool) -> bool:
+        """冻结判定：推进心跳超 freeze_threshold 且后台仍在输出时判定冻结
+        （design 2.2.2、2.1.3.1）。
+
+        .. deprecated::
+            改用 FreezeJudge.judge 获取结构化诊断。本方法保留兼容，
+            新调用方不得使用。
+
+        Args:
+            backend_emitting: 后台 worker 是否仍在输出日志（True 表示仍在产出）
+        """
+        warnings.warn(
+            "HeartbeatWatchdog.is_frozen 已废弃，改用 FreezeJudge.judge",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        if not self._is_running:
+            return False
+        elapsed = time.monotonic() - self._last_progress_heartbeat
+        return elapsed > self.freeze_threshold and backend_emitting
+
     def is_alive(self) -> bool:
-        """检查是否存活"""
+        """检查是否存活（基于 daemon 周期心跳，非冻结判定）。"""
         if not self._is_running:
             return True
         elapsed = time.monotonic() - self._last_heartbeat
         return elapsed < self.timeout
-    
+
     def get_elapsed(self) -> float:
-        """获取上次心跳到现在的时间"""
+        """获取上次 daemon 周期心跳到现在的时间"""
         return time.monotonic() - self._last_heartbeat
-    
+
     def check_and_act(self):
         """检查并执行安全停止"""
         if not self._is_running:
             return False
-        
+
         if not self.is_alive() and self._callback:
             logger.warning(f"心跳超时 ({self.get_elapsed():.1f}s)，触发安全停止")
             self._callback()
