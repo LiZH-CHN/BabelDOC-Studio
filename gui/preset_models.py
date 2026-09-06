@@ -49,7 +49,7 @@ def get_preset_models() -> Dict[str, Dict[str, Any]]:
 
     按优先级定位配置文件：
     1. 用户配置目录下 preset_models.json
-    2. 项目自带默认配置 data/preset_models.json
+    2. 项目自带默认配置 config/preset_models.json
     两者皆缺失时返回空字典。首次调用惰性缓存，后续 O(1) 返回。
     """
     global _preset_cache

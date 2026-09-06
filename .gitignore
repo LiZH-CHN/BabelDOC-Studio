@@ -17,6 +17,7 @@ memray*
 *.pdf
 *.docx
 *.json
+!config/preset_models.json
 **/*.pyc
 .venv
 .idea
