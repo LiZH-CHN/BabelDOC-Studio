@@ -35,6 +35,8 @@ yadt.toml
 yadt.toml*
 examples/
 /make_gif.py
+# PyInstaller 打包中间产物与发布产物
+/build
 /dist
 .cache
 .cursor/rules/_*.mdc
