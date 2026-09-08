@@ -19,6 +19,10 @@ memray*
 *.json
 !config/preset_models.json
 **/*.pyc
+
+# 运行时数据库（克隆后由 GUI 自动重建）
+data/cost_analysis.db
+data/adaptive_mt.db
 .venv
 .idea
 *.egg-info
