@@ -55,3 +55,6 @@ temp.jpg
 .codex
 .repomap.tags.cache.v1/
 
+
+# officeclaw 聊天工具本地生成物
+/files/
