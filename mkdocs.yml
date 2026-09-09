@@ -131,6 +131,8 @@ not_in_nav: |
   /tutorials/**/*.md
 exclude_docs: |
   /release-notes/**/*.md
+  /SOP.md
+  /features/TEMPLATE.md
 
 # Page tree
 nav:
