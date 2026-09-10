@@ -2109,18 +2109,38 @@ class MainWindow(QMainWindow):
         if self.auto_open_output_check.isChecked():
             self._open_output_dir()
 
-        # 系统通知（窗口非活跃时提醒用户）
-        send_notification(
-            "BabelDOC 翻译完成",
-            f"文件: {Path(output_path).name}\n耗时: {int(total_time)}秒 | Token: {total_tokens}",
-        )
+        # 【根因5a配套】译文丢失用户感知增强
+        loss_suspected = stats.get("translation_loss_suspected", False)
 
-        self._notifier.notify(
-            "translation_finished",
-            "完成",
-            f"翻译已完成!\n\n输出文件: {output_path}",
-            "info",
-        )
+        # 系统通知（窗口非活跃时提醒用户）
+        if loss_suspected:
+            send_notification(
+                "BabelDOC 翻译完成（警告）",
+                f"文件: {Path(output_path).name}\n⚠️ 输出文件可能未包含译文，请检查模型响应",
+            )
+        else:
+            send_notification(
+                "BabelDOC 翻译完成",
+                f"文件: {Path(output_path).name}\n耗时: {int(total_time)}秒 | Token: {total_tokens}",
+            )
+
+        if loss_suspected:
+            self._notifier.notify(
+                "translation_loss_suspected",
+                "译文丢失警告",
+                f"翻译已完成，但输出文件可能未包含译文。\n\n"
+                f"输出文件: {output_path}\n\n"
+                f"可能原因: 模型响应异常、批量翻译回退、推理链提取失败。\n"
+                f"建议: 检查模型 API Key、切换模型或查看日志排查。",
+                "warning",
+            )
+        else:
+            self._notifier.notify(
+                "translation_finished",
+                "完成",
+                f"翻译已完成!\n\n输出文件: {output_path}",
+                "info",
+            )
 
     def _on_translation_error(self, error_msg: str):
         # 按 worker_id 过滤过期信号，重复终态直接 return（spec 5.2.1 规则5b）

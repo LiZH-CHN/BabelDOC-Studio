@@ -165,7 +165,7 @@ class GlossaryManager:
 
     def import_glossary(self, filepath: str) -> int:
         """从文件导入术语库"""
-        ext = Path(filepath).suffix.lower()
+        ext = Path(filepath).suffix.lower().lstrip(".")
 
         if ext == "csv":
             return self._import_csv(filepath)

@@ -57,10 +57,11 @@ class TranslationMemory:
                     used_count INTEGER DEFAULT 0,
                     last_used REAL DEFAULT 0,
                     score REAL DEFAULT 1.0,
-                    text_hash TEXT UNIQUE
+                    text_hash TEXT
                 );
 
                 CREATE INDEX IF NOT EXISTS idx_tm_hash ON translation_memory(text_hash);
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_tm_hash_lang ON translation_memory(text_hash, lang_in, lang_out);
                 CREATE INDEX IF NOT EXISTS idx_tm_lang ON translation_memory(lang_in, lang_out);
                 CREATE INDEX IF NOT EXISTS idx_tm_project ON translation_memory(project);
                 CREATE INDEX IF NOT EXISTS idx_tm_domain ON translation_memory(domain);
@@ -85,6 +86,66 @@ class TranslationMemory:
                     updated_at REAL DEFAULT 0
                 );
             """)
+            if self._needs_migration(conn):
+                self._migrate_schema(conn)
+
+    def _needs_migration(self, conn) -> bool:
+        """检测是否存在旧的单列 text_hash 唯一索引（需迁移）。
+
+        通过 PRAGMA index_list 扫描 translation_memory 表的所有索引，
+        若存在恰好等于 ['text_hash'] 的单列唯一索引则返回 True。
+        """
+        try:
+            cursor = conn.execute("PRAGMA index_list('translation_memory')")
+            for row in cursor.fetchall():
+                idx_name, idx_unique = row[1], row[2]
+                if idx_unique != 1:
+                    continue
+                info_cursor = conn.execute(f"PRAGMA index_info('{idx_name}')")
+                cols = [r[2] for r in info_cursor.fetchall()]
+                if cols == ['text_hash']:
+                    return True
+            return False
+        except sqlite3.Error:
+            return False
+
+    def _migrate_schema(self, conn):
+        """原子迁移：旧单列 UNIQUE → 组合唯一约束。
+
+        在调用方传入的事务块内逐条 execute（禁用 executescript 避免隐式提交）。
+        全字段复制保证零数据丢失，任一语句失败由 with 语义自动 rollback。
+        """
+        conn.execute("""
+            CREATE TABLE translation_memory_new (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_text TEXT NOT NULL,
+                target_text TEXT NOT NULL,
+                lang_in TEXT NOT NULL,
+                lang_out TEXT NOT NULL,
+                project TEXT DEFAULT '',
+                domain TEXT DEFAULT '',
+                created_at REAL DEFAULT 0,
+                used_count INTEGER DEFAULT 0,
+                last_used REAL DEFAULT 0,
+                score REAL DEFAULT 1.0,
+                text_hash TEXT
+            )
+        """)
+        conn.execute("""
+            INSERT INTO translation_memory_new
+                (id, source_text, target_text, lang_in, lang_out, project,
+                 domain, created_at, used_count, last_used, score, text_hash)
+            SELECT id, source_text, target_text, lang_in, lang_out, project,
+                   domain, created_at, used_count, last_used, score, text_hash
+            FROM translation_memory
+        """)
+        conn.execute("DROP TABLE translation_memory")
+        conn.execute("ALTER TABLE translation_memory_new RENAME TO translation_memory")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tm_hash_lang ON translation_memory(text_hash, lang_in, lang_out)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tm_hash ON translation_memory(text_hash)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tm_lang ON translation_memory(lang_in, lang_out)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tm_project ON translation_memory(project)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tm_domain ON translation_memory(domain)")
 
     @staticmethod
     def _hash_text(text: str) -> str:
@@ -260,7 +321,7 @@ class TranslationMemory:
     def import_tm(self, filepath: str, format: str = "auto") -> int:
         """导入翻译记忆"""
         if format == "auto":
-            ext = Path(filepath).suffix.lower()
+            ext = Path(filepath).suffix.lower().lstrip(".")
             format = {"tmx": "tmx", "csv": "csv", "json": "json"}.get(ext, "json")
 
         if format == "json":

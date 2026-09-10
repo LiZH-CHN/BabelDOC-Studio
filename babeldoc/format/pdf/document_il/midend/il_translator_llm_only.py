@@ -804,10 +804,17 @@ class ILTranslatorLLMOnly:
             ):
                 parsed_output = [parsed_output]
 
-            translation_results = {
-                item["id"]: item.get("output", item.get("input"))
-                for item in parsed_output
-            }
+            translation_results = {}
+            for item in parsed_output:
+                item_id = item.get("id")
+                if "output" not in item or item.get("output") is None:
+                    logger.warning(
+                        f"Missing output field for paragraph id={item_id}, "
+                        f"will fallback this paragraph only. item keys: {list(item.keys())}"
+                    )
+                    translation_results[item_id] = None
+                else:
+                    translation_results[item_id] = item["output"]
 
             if len(translation_results) != len(inputs):
                 raise Exception(
@@ -817,6 +824,18 @@ class ILTranslatorLLMOnly:
             for id_, output in translation_results.items():
                 should_fallback = True
                 try:
+                    if output is None:
+                        try:
+                            tid = int(id_)
+                            if tid < len(inputs):
+                                inputs[tid][4].set_error_message(
+                                    "Missing output field from LLM response, fallback this paragraph."
+                                )
+                                inputs[tid][4].set_placeholder_full_match()
+                        except (ValueError, IndexError):
+                            pass
+                        logger.warning(f"Paragraph id={id_} missing output, single fallback.")
+                        continue
                     if not isinstance(output, str):
                         logger.warning(
                             f"Translation result is not a string. Output: {output}"
@@ -883,9 +902,11 @@ class ILTranslatorLLMOnly:
                                 continue
                         else:
                             # 含中文时放宽上限至 5x（CoT 残留推理文本可能导致 token 偏多）
+                            # 含中文时下限从 0.3 放宽至 0.2（中文 token 数常为英文 0.4-0.7）
                             has_chinese = bool(re.search(r'[\u4e00-\u9fff]', output_unicode))
                             upper_bound = 5 if has_chinese else 3
-                            if not (0.3 < output_token_count / input_token_count < upper_bound):
+                            lower_bound = 0.2 if has_chinese else 0.3
+                            if not (lower_bound < output_token_count / input_token_count < upper_bound):
                                 llm_translate_tracker.set_error_message(
                                     f"Translation result is too long or too short. Input: {input_token_count}, Output: {output_token_count}"
                                 )
@@ -962,8 +983,12 @@ class ILTranslatorLLMOnly:
                 llm_translate_tracker.set_fallback_to_translate()
             self.total_count += len(llm_translate_trackers)
             self.fallback_count += len(llm_translate_trackers)
-            for input_ in inputs:
-                input_[2].unicode = input_[5]
+            # 【根因2c修复】删除整批 unicode 重置：
+            #   原代码 `for input_ in inputs: input_[2].unicode = input_[5]`
+            #   会将所有段落 unicode 设回原文（且 input_[5] 是列表对象，类型错误），
+            #   导致逐段落回退即使成功也已被原文覆盖，失败则保留原文。
+            #   修复后：不预先重置，由 translate_paragraph 内部按单段落处理失败，
+            #   仅在该段落逐段落翻译也失败时才保留原文。
             if not should_translate_paragraph:
                 should_translate_paragraph = list(
                     range(len(batch_paragraph.paragraphs))

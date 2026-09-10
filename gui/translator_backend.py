@@ -9,6 +9,7 @@ import re
 import time
 import asyncio
 import sqlite3
+import logging
 from pathlib import Path
 from typing import Optional, TYPE_CHECKING, Any, Callable
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ from gui.translator_loader import (
     get_default_loader,
 )
 from gui.resilience.diagnosis import TranslatedFailure, TranslationCancelled
+
+logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from babeldoc.translator.translator import OpenAITranslator
@@ -42,6 +45,49 @@ def _validate_output_file(file_path):
     if size == 0:
         return False, f"文件为空 (0 字节): {file_path}"
     return True, ""
+
+
+def _check_translation_loss(
+    output_path: str,
+    target_lang: str,
+    source_lang: str,
+    max_pages: int = 10,
+) -> tuple[bool, str]:
+    """检测输出 PDF 是否疑似译文丢失（全文无目标语言字符）。
+
+    Args:
+        output_path: PDF 文件路径
+        target_lang: 目标语言代码（如 "zh"、"ja"、"ko"）
+        source_lang: 原文语言代码（如 "en"）
+        max_pages: 提取页数上限（保证 <2 秒）
+
+    Returns:
+        (suspected, extracted_text): suspected=True 表示疑似译文丢失
+    """
+    if target_lang == source_lang:
+        return False, ""
+    try:
+        import fitz  # pymupdf
+        doc = fitz.open(output_path)
+        extracted_text = ""
+        page_limit = min(len(doc), max_pages)
+        for i in range(page_limit):
+            extracted_text += doc[i].get_text()
+        doc.close()
+    except Exception:
+        return False, ""
+
+    lang_patterns = {
+        "zh": r'[\u4e00-\u9fff]',
+        "ja": r'[\u3040-\u309f\u30a0-\u30ff\u4e00-\u9fff]',
+        "ko": r'[\uac00-\ud7af]',
+    }
+    pattern = lang_patterns.get(target_lang.lower()[:2])
+    if pattern is None:
+        return False, extracted_text
+    if re.search(pattern, extracted_text):
+        return False, extracted_text
+    return True, extracted_text
 
 
 # ============================================================
@@ -1082,6 +1128,24 @@ class TranslationPipeline:
 
                 # 获取拦截器统计
                 stats = translator.get_stats()
+
+                # 【根因3a修复】译文存在性校验：防止"译文全部回退导致 PDF 实为原文"通过校验
+                try:
+                    loss_suspected, _ = _check_translation_loss(
+                        output_path_str,
+                        target_lang=getattr(self.options, "lang_out", "zh"),
+                        source_lang=getattr(self.options, "lang_in", "en"),
+                        max_pages=getattr(self.options, "translation_loss_check_pages", 10),
+                    )
+                    if loss_suspected:
+                        stats["translation_loss_suspected"] = True
+                        self._emit(
+                            "log",
+                            "⚠️ 输出文件可能未包含译文（全文无目标语言字符），请检查模型响应",
+                        )
+                        logger.warning("Translation loss suspected: output PDF has no target-language text.")
+                except Exception:
+                    pass  # 校验异常不阻塞翻译主流程
 
                 result.success = True
                 result.output_path = output_path_str

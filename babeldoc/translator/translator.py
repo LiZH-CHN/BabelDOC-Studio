@@ -488,8 +488,10 @@ def _extract_translation_from_output(output: str, original_text: str) -> str:
         if result is not None:
             return result
 
-    # 无法安全提取 → 如果清理后的文本包含中文，返回清理后文本；否则回退到原文本
-    if re.search(r'[\u4e00-\u9fff]', cleaned) and len(cleaned.strip()) > 5:
+    # 无法安全提取 → 如果清理后的文本包含目标语言字符，返回清理后文本；否则回退到原文本
+    # 放宽判定：含目标语言字符即返回 cleaned，去除 len>5 硬阈值（中英混合输出边缘判定修复）
+    # 目标语言字符集：中文/日文（平假名/片假名）/韩文（覆盖 BabelDOC 常见目标语言）
+    if re.search(r'[\u4e00-\u9fff\u3040-\u309f\u30a0-\u30ff\uac00-\ud7af]', cleaned) and len(cleaned.strip()) > 0:
         return cleaned.strip()
     return original_text
 
