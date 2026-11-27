@@ -24,7 +24,8 @@ class ResultMerger:
             raise ValueError("No results to merge")
 
         orig_stem = Path(self.config.input_file).stem
-        basename = f"中文翻译_{orig_stem[:15]}"
+        # 与 PDFCreater.write 保持一致的命名：<目标语言>翻译_<原题名前40字符>
+        basename = f"{self.config.lang_out_display}翻译_{orig_stem[:40]}"
         debug_suffix = ".debug" if self.config.debug else ""
 
         mono_file_name = f"{basename}{debug_suffix}.{self.config.lang_out}.mono.pdf"

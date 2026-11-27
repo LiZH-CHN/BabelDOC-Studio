@@ -68,6 +68,7 @@ class TranslationWorker(QThread):
             model=config.get("model", ""),
             lang_in=config.get("lang_in", "en"),
             lang_out=config.get("lang_out", "zh"),
+            lang_out_display=config.get("lang_out_display", "中文"),
             input_file=config.get("input_file", ""),
             output_dir=config.get("output_dir", ""),
             pages=config.get("pages") or "",

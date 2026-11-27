@@ -1256,12 +1256,15 @@ class PDFCreater:
         process = Process(target=_subset_fonts_process, args=(temp_input, temp_output))
         process.start()
 
-        # Wait for subprocess with timeout (1 minute)
-        timeout = 60  # 1 minutes in seconds
+        # Wait for subprocess with timeout (15 seconds)
+        # 大文档子集化常远超预算，超时即回退原文档；小文档仍可享受子集化收益
+        timeout = 15  # seconds
         start_time = time.time()
+        last_heartbeat = start_time
 
         while process.is_alive():
-            if time.time() - start_time > timeout:
+            now = time.time()
+            if now - start_time > timeout:
                 logger.warning(
                     f"Font subsetting timeout after {timeout} seconds, terminating subprocess"
                 )
@@ -1280,6 +1283,15 @@ class PDFCreater:
                     logger.error(f"Error terminating font subsetting process: {e}")
 
                 return original_pdf
+
+            # 心跳：等待期间周期性打日志，让 GUI 看门狗与日志区保持活动，避免“静默假死”
+            if now - last_heartbeat >= 5:
+                last_heartbeat = now
+                logger.info(
+                    "字体子集化进行中…已等待 %.0fs（上限 %ds）",
+                    now - start_time,
+                    timeout,
+                )
 
             time.sleep(0.5)  # Check every half second
 
@@ -1346,7 +1358,7 @@ class PDFCreater:
         clean: bool = True,
         deflate_fonts: bool = True,
         linear: bool = False,
-        timeout: int = 120,
+        timeout: int = 20,
         tag: str = "",
     ) -> bool:
         """Save a PDF document with a timeout for the clean=True operation.
@@ -1360,7 +1372,8 @@ class PDFCreater:
             clean: Whether to clean the PDF
             deflate_fonts: Whether to deflate fonts
             linear: Whether to linearize the PDF
-            timeout: Timeout in seconds (default: 2 minutes)
+            timeout: Timeout in seconds (default: 20 seconds；大文档 clean=True 常远超
+                120s，超时仅损失深度清理、回退产物内容不变，故收紧预算减少无谓等待)
 
         Returns:
             True if saved with clean=True successfully, False if fallback to clean=False was used
@@ -1403,9 +1416,11 @@ class PDFCreater:
 
         # Wait for subprocess with timeout
         start_time = time.time()
+        last_heartbeat = start_time
 
         while process.is_alive():
-            if time.time() - start_time > timeout:
+            now = time.time()
+            if now - start_time > timeout:
                 logger.warning(
                     f"PDF save with clean={clean} timeout after {timeout} seconds, "
                     f"terminating subprocess, output_path={output_path}"
@@ -1464,6 +1479,15 @@ class PDFCreater:
                         )
                         raise
                     return False
+
+            # 心跳：等待期间周期性打日志，让 GUI 看门狗与日志区保持活动，避免“静默假死”
+            if now - last_heartbeat >= 5:
+                last_heartbeat = now
+                logger.info(
+                    "PDF 深清理保存进行中…已等待 %.0fs（上限 %ds）",
+                    now - start_time,
+                    timeout,
+                )
 
             time.sleep(0.5)  # Check every half second
 
@@ -1550,7 +1574,8 @@ class PDFCreater:
     ) -> TranslateResult:
         try:
             orig_stem = Path(translation_config.input_file).stem
-            basename = f"中文翻译_{orig_stem[:15]}"
+            # 前缀随目标语言显示名（如“中文翻译”），文件名携带 40 字符原题名
+            basename = f"{translation_config.lang_out_display}翻译_{orig_stem[:40]}"
             debug_suffix = ".debug" if translation_config.debug else ""
             if (
                 translation_config.watermark_output_mode

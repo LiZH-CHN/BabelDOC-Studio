@@ -1717,6 +1717,7 @@ class MainWindow(QMainWindow):
             "context": context,
             "lang_in": lang_in,
             "lang_out": lang_out,
+            "lang_out_display": lang_display,
             "input_file": self.input_file,
             "output_dir": actual_output_dir_str,
             "pages": self.pages_edit.text().strip() or None,

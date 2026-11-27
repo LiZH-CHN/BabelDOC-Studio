@@ -218,6 +218,9 @@ class TranslationConfig:
         term_pool_max_workers: int | None = None,
         disable_same_text_fallback: bool = False,
         skip_references: bool = True,
+        # 目标语言显示名（如“中文”），用于产物命名前缀“<语言>翻译_”。
+        # 缺省 None 时回退“中文”，保持既有调用方（CLI 等）行为不变
+        lang_out_display: str | None = None,
     ):
         self.translator = translator
         self.term_extraction_translator = term_extraction_translator or translator
@@ -226,6 +229,7 @@ class TranslationConfig:
         self.input_file = input_file
         self.lang_in = lang_in
         self.lang_out = lang_out
+        self.lang_out_display = (lang_out_display or "中文").strip() or "中文"
         # just ignore font
         self.font = None
 
