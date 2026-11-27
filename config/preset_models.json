@@ -7,11 +7,11 @@
     "note": "旗舰级，1.6T MoE，49B 激活"
   },
   "DeepSeek-V4-Flash": {
-    "model": "deepseek-v4-flash",
+    "model": "deepseek-flash",
     "base_url": "https://api.deepseek.com",
     "provider": "DeepSeek",
     "context": "1M",
-    "note": "快速模式，284B MoE，13B 激活"
+    "note": "V4.1-Flash，552B MoE，原生多模态（原 deepseek-v4-flash 迁移）"
   },
   "DeepSeek-V3-0324": {
     "model": "deepseek-v3-0324",
@@ -139,6 +139,76 @@
     "context": "128K",
     "note": "OCR 文档解析"
   },
+  "GLM-5.4": {
+    "model": "glm-5.4",
+    "base_url": "https://open.bigmodel.cn/api/paas/v4",
+    "provider": "GLM",
+    "context": "200K",
+    "note": "首款视觉编程模型，700B，64K 输出"
+  },
+  "GLM-5.3": {
+    "model": "glm-5.3",
+    "base_url": "https://open.bigmodel.cn/api/paas/v4",
+    "provider": "GLM",
+    "context": "200K",
+    "note": "编码旗舰迭代（Coding Plan 在售）"
+  },
+  "GLM-5.3-Flash": {
+    "model": "glm-5.3-flash",
+    "base_url": "https://open.bigmodel.cn/api/paas/v4",
+    "provider": "GLM",
+    "context": "200K",
+    "note": "轻量高速版本"
+  },
+  "Kimi-K3.1-Pro": {
+    "model": "kimi-k3.1-pro",
+    "base_url": "https://api.moonshot.cn/v1",
+    "provider": "Kimi",
+    "context": "1M",
+    "note": "3T 参数旗舰，原生视觉，三档思考"
+  },
+  "Kimi-K3": {
+    "model": "kimi-k3",
+    "base_url": "https://api.moonshot.cn/v1",
+    "provider": "Kimi",
+    "context": "1M",
+    "note": "2.8T 开源权重，原生视觉"
+  },
+  "Kimi-K2.7-Code": {
+    "model": "kimi-k2.7-code",
+    "base_url": "https://api.moonshot.cn/v1",
+    "provider": "Kimi",
+    "context": "256K",
+    "note": "代码专精"
+  },
+  "GPT-6-Astra": {
+    "model": "gpt-6-astra",
+    "base_url": "https://api.openai.com/v1",
+    "provider": "OpenAI",
+    "context": "1.05M",
+    "note": "新旗舰，复杂推理/编程/视觉"
+  },
+  "GPT-6-Sol": {
+    "model": "gpt-6-sol",
+    "base_url": "https://api.openai.com/v1",
+    "provider": "OpenAI",
+    "context": "1.05M",
+    "note": "均衡档"
+  },
+  "GPT-6-Luna": {
+    "model": "gpt-6-luna",
+    "base_url": "https://api.openai.com/v1",
+    "provider": "OpenAI",
+    "context": "1.05M",
+    "note": "经济档，成本降 58%"
+  },
+  "GPT-6.1-Terra": {
+    "model": "gpt-6.1-terra",
+    "base_url": "https://api.openai.com/v1",
+    "provider": "OpenAI",
+    "context": "1.05M",
+    "note": "视觉推理与精确计算机操作"
+  },
   "GPT-5.6-Sol": {
     "model": "gpt-5.6-sol",
     "base_url": "https://api.openai.com/v1",
@@ -243,6 +313,20 @@
     "provider": "Qwen",
     "context": "256K",
     "note": "推荐模型"
+  },
+  "Qwen4-Max": {
+    "model": "qwen4-max",
+    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "provider": "Qwen",
+    "context": "1M",
+    "note": "2.4T 参数新旗舰，原生视觉"
+  },
+  "Qwen3.8-Flash": {
+    "model": "qwen3.8-flash",
+    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "provider": "Qwen",
+    "context": "256K",
+    "note": "轻量高速（3.8 系列）"
   },
   "Qwen3.8-Max": {
     "model": "qwen3.8-max",

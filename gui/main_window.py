@@ -166,7 +166,7 @@ def _reload_preset_models() -> dict[str, dict[str, Any]]:
 
 
 # 供应商列表（用于筛选）
-PROVIDERS = ["全部", "DeepSeek", "GLM", "GLM-Vision", "OpenAI", "Qwen", "LongCat", "自定义"]
+PROVIDERS = ["全部", "DeepSeek", "GLM", "GLM-Vision", "Kimi", "OpenAI", "Qwen", "LongCat", "自定义"]
 
 # 翻译阶段名称映射（用于进度显示）
 TRANSLATION_STAGES = {
@@ -1002,11 +1002,11 @@ class MainWindow(QMainWindow):
             "不同模型建议值：\n"
             "  DeepSeek-V4: 20-50（高并发无限制）\n"
             "  DeepSeek-Flash: 20-50\n"
-            "  GLM-5:      10-25（企业版）/ 3-10（免费版）\n"
-            "  Kimi-K3:    10-20\n"
-            "  GPT-5:      5-15（注意 RPM 限额）\n"
+            "  GLM-5.4:    10-25（企业版）/ 3-10（免费版）\n"
+            "  Kimi-K3.1:  10-20\n"
+            "  GPT-6:      5-15（注意 RPM 限额）\n"
             "  GPT-4o:     3-10（严格 RPM 限制）\n"
-            "  Qwen3-Max:  20-50（高并发）\n"
+            "  Qwen4-Max:  20-50（高并发）\n"
             "  LongCat-2.5: 20-50\n"
             "  免费/限速模型: 1-5（避免触发限流）\n"
             "  本地部署模型: 50（无 API 限额）\n"

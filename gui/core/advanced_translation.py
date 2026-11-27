@@ -37,6 +37,8 @@ MODEL_PRICING = {
     "deepseek-reasoner": {"input": 0.002, "output": 0.004, "cached_input": 0.0002},
     "deepseek-v4-flash": {"input": 0.0005, "output": 0.001, "cached_input": 0.00005},
     "deepseek-v4-pro": {"input": 0.002, "output": 0.004, "cached_input": 0.0002},
+    # deepseek-flash = V4.1-Flash（2026-11 官方价约 $0.15/$0.45 每百万）
+    "deepseek-flash": {"input": 0.00015, "output": 0.00045, "cached_input": 0.000015},
     # GLM
     "glm-4": {"input": 0.014, "output": 0.014, "cached_input": 0.0014},
     "glm-4-plus": {"input": 0.05, "output": 0.05, "cached_input": 0.005},
@@ -58,6 +60,10 @@ MODEL_PRICING = {
     "glm-5.2": {"input": 0.1, "output": 0.1, "cached_input": 0.01},
     "glm-5-turbo": {"input": 0.06, "output": 0.06, "cached_input": 0.006},
     "glm-5v-turbo": {"input": 0.06, "output": 0.06, "cached_input": 0.006},
+    # 2026-11 新增：glm-5.4/5.3 参照官方 GLM-5（¥4/¥18 每百万）校准；5.3-flash 免费
+    "glm-5.4": {"input": 0.0006, "output": 0.0028, "cached_input": 0.00006},
+    "glm-5.3": {"input": 0.0007, "output": 0.0032, "cached_input": 0.00007},
+    "glm-5.3-flash": {"input": 0.0, "output": 0.0, "cached_input": 0.0},
     # Kimi
     "moonshot-v1-8k": {"input": 0.012, "output": 0.012, "cached_input": 0.0012},
     "moonshot-v1-32k": {"input": 0.024, "output": 0.024, "cached_input": 0.0024},
@@ -65,13 +71,22 @@ MODEL_PRICING = {
     "moonshot-v1-auto": {"input": 0.024, "output": 0.024, "cached_input": 0.0024},
     "kimi-k2.5": {"input": 0.012, "output": 0.012, "cached_input": 0.0012},
     "kimi-k2.6": {"input": 0.015, "output": 0.015, "cached_input": 0.0015},
-    "kimi-k2.7-code": {"input": 0.02, "output": 0.02, "cached_input": 0.002},
+    "kimi-k2.7-code": {"input": 0.00095, "output": 0.004, "cached_input": 0.000095},
     "kimi-k2.7-code-highspeed": {"input": 0.025, "output": 0.025, "cached_input": 0.0025},
-    "kimi-k3": {"input": 0.03, "output": 0.03, "cached_input": 0.003},
+    # kimi-k3 / k3.1-pro 按 2026-11 官方价校准（$3/$15、$2/$10 每百万）
+    "kimi-k3": {"input": 0.003, "output": 0.015, "cached_input": 0.0003},
+    "kimi-k3.1-pro": {"input": 0.002, "output": 0.01, "cached_input": 0.00018},
     # OpenAI
-    "gpt-5.6-sol": {"input": 0.15, "output": 0.6, "cached_input": 0.075},
-    "gpt-5.6-terra": {"input": 0.05, "output": 0.2, "cached_input": 0.025},
-    "gpt-5.6-luna": {"input": 0.01, "output": 0.04, "cached_input": 0.005},
+    # GPT-6 家族（2026-11 官方价）；gpt-6-luna 为官方“成本降 58%”推算
+    "gpt-6-astra": {"input": 0.01, "output": 0.05, "cached_input": 0.001},
+    "gpt-6-sol": {"input": 0.002, "output": 0.01, "cached_input": 0.0002},
+    "gpt-6-luna": {"input": 0.0008, "output": 0.0032, "cached_input": 0.00008},
+    "gpt-6.1-terra": {"input": 0.001, "output": 0.005, "cached_input": 0.0001},
+    # GPT-5.6 系列按 2026-11 官方价校准（Sol $4/$20、Terra $2/$12、Luna ~$0.10 输入）
+    "gpt-5.6-sol": {"input": 0.004, "output": 0.02, "cached_input": 0.0004},
+    "gpt-5.6-terra": {"input": 0.002, "output": 0.012, "cached_input": 0.0002},
+    "gpt-5.6-luna": {"input": 0.0001, "output": 0.0004, "cached_input": 0.00001},
+    "gpt-5.5-pro": {"input": 0.03, "output": 0.18, "cached_input": 0.003},
     "gpt-5": {"input": 0.05, "output": 0.2, "cached_input": 0.025},
     "gpt-5-mini": {"input": 0.005, "output": 0.02, "cached_input": 0.0025},
     "gpt-4.1": {"input": 0.01, "output": 0.04, "cached_input": 0.005},
@@ -90,6 +105,9 @@ MODEL_PRICING = {
     "qwen-turbo": {"input": 0.002, "output": 0.006, "cached_input": 0.0002},
     "qwen-long": {"input": 0.001, "output": 0.002, "cached_input": 0.0001},
     "qwen3.8-max-preview": {"input": 0.03, "output": 0.09, "cached_input": 0.003},
+    # qwen4-max 对齐 3.7-max 官方价（¥12/¥36 每百万）；3.8-flash 轻量估算
+    "qwen4-max": {"input": 0.0017, "output": 0.005, "cached_input": 0.00034},
+    "qwen3.8-flash": {"input": 0.0005, "output": 0.002, "cached_input": 0.00005},
     "qwen3.7-max": {"input": 0.04, "output": 0.16, "cached_input": 0.004},
     "qwen3.7-plus": {"input": 0.008, "output": 0.032, "cached_input": 0.0008},
     "qwen3.7-flash": {"input": 0.001, "output": 0.004, "cached_input": 0.0001},

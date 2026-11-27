@@ -37,11 +37,11 @@
 
 ### 模型配置（多供应商全覆盖）
 -  内置 **7 家模型提供商**，下拉即用，无需手写配置：
-  - **DeepSeek**（deepseek-v4-pro/flash）
-  - **GLM（智谱）**（GLM-5.2 / 5.1 / 5v 等全系列）
-  - **Kimi（月之暗面）**（kimi-k3 / k2.7-code 等）
-  - **OpenAI**（GPT-5.6 系列 / GPT-4.1 等）
-  - **Qwen（通义千问）**（Qwen3-Max / Qwen-Plus / Qwen-Long 等）
+  - **DeepSeek**（deepseek-v4-pro / V4.1-flash）
+  - **GLM（智谱）**（GLM-5.4 / 5.3 / 5v 等全系列）
+  - **Kimi（月之暗面）**（kimi-k3.1-pro / k3 / k2.7-code 等）
+  - **OpenAI**（GPT-6 系列 / GPT-5.6 等）
+  - **Qwen（通义千问）**（Qwen4-Max / Qwen-Plus / Qwen-Long 等）
   - **LongCat（美团）**（LongCat-2.5）
   - **自定义 OpenAI 兼容**（接入任意第三方或自部署模型）
 -  自动填充 **Base URL** 与 **上下文长度**，并可手动编辑
@@ -331,11 +331,11 @@ Whether you are a graduate student, researcher, or translator, BabelDOC Studio h
 
 #### Model Configuration (Multi-Provider Coverage)
 - **9 built-in providers**, select from dropdown — no manual config:
-  - **DeepSeek** (deepseek-v4-pro/flash)
-  - **GLM (Zhipu)** (GLM-5.2 / 5.1 / 5v series)
-  - **Kimi (Moonshot)** (kimi-k3 / k2.7-code, etc.)
-  - **OpenAI** (GPT-5.6 series / GPT-4.1, etc.)
-  - **Qwen (Alibaba)** (Qwen3-Max / Qwen-Plus / Qwen-Long, etc.)
+  - **DeepSeek** (deepseek-v4-pro / V4.1-flash)
+  - **GLM (Zhipu)** (GLM-5.4 / 5.3 / 5v series)
+  - **Kimi (Moonshot)** (kimi-k3.1-pro / k3 / k2.7-code, etc.)
+  - **OpenAI** (GPT-6 series / GPT-5.6, etc.)
+  - **Qwen (Alibaba)** (Qwen4-Max / Qwen-Plus / Qwen-Long, etc.)
   - **LongCat** (LongCat-2.5)
   - **Custom OpenAI-compatible** (any third-party or self-hosted model)
 - Auto-populates **Base URL** & **context length**, with manual override

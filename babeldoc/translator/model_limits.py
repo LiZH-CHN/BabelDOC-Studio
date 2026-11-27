@@ -91,12 +91,12 @@ def _make_limits(
 
 
 def _parse_context(context: str) -> int:
-    """解析 context 字符串（如 '128K'、'1M'）为整数。"""
+    """解析 context 字符串（如 '128K'、'1M'、'1.05M'）为整数。"""
     context = context.strip().upper()
     if context.endswith("K"):
-        return int(context[:-1]) * 1024
+        return int(float(context[:-1]) * 1024)
     if context.endswith("M"):
-        return int(context[:-1]) * 1024 * 1024
+        return int(float(context[:-1]) * 1024 * 1024)
     return int(context)
 
 
@@ -111,13 +111,17 @@ _DEFAULT_LIMITS = ModelLimits(
 )
 
 MODEL_LIMITS: dict[str, ModelLimits] = {
-    # DeepSeek 系列 (5)
+    # DeepSeek 系列 (6)
     "deepseek-v4-pro": _make_limits("1M", max_output_tokens=65536),
+    "deepseek-flash": _make_limits("1M", max_output_tokens=65536),
     "deepseek-v4-flash": _make_limits("1M", max_output_tokens=65536),
     "deepseek-v3-0324": _make_limits("64K", max_output_tokens=4096),
     "deepseek-r1-0528": _make_limits("64K", max_output_tokens=4096),
     "deepseek-v3.1-terminus": _make_limits("64K", max_output_tokens=4096),
-    # GLM 系列 (15)
+    # GLM 系列 (18)
+    "glm-5.4": _make_limits("200K", max_output_tokens=65536),
+    "glm-5.3": _make_limits("200K", max_output_tokens=32768),
+    "glm-5.3-flash": _make_limits("200K", max_output_tokens=32768),
     "glm-5.2": _make_limits("1M", max_output_tokens=65536),
     "glm-5.1": _make_limits("200K", max_output_tokens=32768),
     "glm-5": _make_limits("200K", max_output_tokens=32768),
@@ -133,7 +137,11 @@ MODEL_LIMITS: dict[str, ModelLimits] = {
     "glm-4.6v-fp8": _make_limits("128K"),
     "glm-4.1v-thinking": _make_limits("128K"),
     "glm-ocr": _make_limits("128K"),
-    # GPT/OpenAI 系列 (13)
+    # GPT/OpenAI 系列 (17)
+    "gpt-6-astra": _make_limits("1.05M", max_output_tokens=65536),
+    "gpt-6-sol": _make_limits("1.05M", max_output_tokens=65536),
+    "gpt-6-luna": _make_limits("1.05M", max_output_tokens=65536),
+    "gpt-6.1-terra": _make_limits("1.05M", max_output_tokens=65536),
     "gpt-5.6-sol": _make_limits("1M", max_output_tokens=65536),
     "gpt-5.6-terra": _make_limits("1M", max_output_tokens=65536),
     "gpt-5.6-luna": _make_limits("1M", max_output_tokens=65536),
@@ -163,7 +171,13 @@ MODEL_LIMITS: dict[str, ModelLimits] = {
         batch_input_limit=500,
         batch_max_paragraphs=10,
     ),
-    # Qwen 系列 (29)
+    # Kimi 系列 (3)
+    "kimi-k3.1-pro": _make_limits("1M", max_output_tokens=65536),
+    "kimi-k3": _make_limits("1M", max_output_tokens=65536),
+    "kimi-k2.7-code": _make_limits("256K", max_output_tokens=32768),
+    # Qwen 系列 (31)
+    "qwen4-max": _make_limits("1M", max_output_tokens=65536),
+    "qwen3.8-flash": _make_limits("256K", max_output_tokens=32768),
     "qwen3-max": _make_limits("256K", max_output_tokens=16384),
     "qwen3.7-max": _make_limits("256K", max_output_tokens=16384),
     "qwen3.8-max": _make_limits("256K", max_output_tokens=16384),
