@@ -94,7 +94,13 @@ a = Analysis(
         'chardet',
         'charset_normalizer',
         'Levenshtein',
+        # bitstring/__init__.py 用 importlib.import_module 动态加载后端，
+        # 静态分析不可见，必须显式登记（否则冻结后导入报
+        # ModuleNotFoundError: No module named 'bitstring.bitstore_bitarray'）
         'bitstring',
+        'bitstring.bitstore_bitarray',
+        'bitstring.bitstore_bitarray_helpers',
+        'bitstring.bitstore_common_helpers',
         'hyperscan',
         'rtree',
         'scipy',

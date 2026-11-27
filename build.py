@@ -129,6 +129,12 @@ def build(mode: str = 'onefile'):
         '--hidden-import', 'onnxruntime',
         '--hidden-import', 'scipy',
         '--hidden-import', 'bitstring',
+        # bitstring/__init__.py 用 importlib.import_module 动态加载后端，
+        # 静态分析不可见，必须显式登记，否则冻结后导入报
+        # ModuleNotFoundError: No module named 'bitstring.bitstore_bitarray'
+        '--hidden-import', 'bitstring.bitstore_bitarray',
+        '--hidden-import', 'bitstring.bitstore_bitarray_helpers',
+        '--hidden-import', 'bitstring.bitstore_common_helpers',
         '--hidden-import', 'hyperscan',
         '--hidden-import', 'rtree',
         '--hidden-import', 'charset_normalizer',
@@ -141,6 +147,9 @@ def build(mode: str = 'onefile'):
         '--hidden-import', 'gui.core.term_replacer',
         '--hidden-import', 'gui.core.ai_glossary',
         '--hidden-import', 'gui.core.advanced_translation',
+        # 生成的 spec 写入 build/，避免覆盖仓库根目录手工维护的
+        # BabelDOC_AI_Translator.spec（--spec 构建时使用）
+        '--specpath', str(PROJECT_ROOT / 'build'),
         # 排除不需要的模块（减小体积）
         '--exclude-module', 'matplotlib',
         '--exclude-module', 'IPython',
