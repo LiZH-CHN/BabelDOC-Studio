@@ -107,7 +107,7 @@ TRANSLATIONS = {
         "image_table_info": "图片/表格由 BabelDOC 自动处理排版 | 请勿在翻译前将 PDF 转为图片 | 复杂图表建议使用视觉模型补充描述",
         "smart_mode_enabled": "[智能] 智能模式已启用，自动优化并发数",
         "qps_tip": "[提示] 免费模型建议 1-3，商用/本地模型可拉满 50",
-        "qps_tooltip": "每秒请求数限制。该值越大翻译越快，但可能触发 API 限流。\n不同模型建议值：\n  DeepSeek-V4: 20-50（高并发无限制）\n  DeepSeek-Flash: 20-50\n  GLM-5:      10-25（企业版）/ 3-10（免费版）\n  Kimi-K3:    10-20\n  GPT-5:      5-15（注意 RPM 限额）\n  GPT-4o:     3-10（严格 RPM 限制）\n  Qwen3-Max:  20-50（高并发）\n  LongCat-2.0: 20-50\n  免费/限速模型: 1-5（避免触发限流）\n  本地部署模型: 50（无 API 限额）\n  智能模式: 自动动态调整并发数",
+        "qps_tooltip": "每秒请求数限制。该值越大翻译越快，但可能触发 API 限流。\n不同模型建议值：\n  DeepSeek-V4: 20-50（高并发无限制）\n  DeepSeek-Flash: 20-50\n  GLM-5:      10-25（企业版）/ 3-10（免费版）\n  Kimi-K3:    10-20\n  GPT-5:      5-15（注意 RPM 限额）\n  GPT-4o:     3-10（严格 RPM 限制）\n  Qwen3-Max:  20-50（高并发）\n  LongCat-2.5: 20-50\n  免费/限速模型: 1-5（避免触发限流）\n  本地部署模型: 50（无 API 限额）\n  智能模式: 自动动态调整并发数",
 
         # ---- 进度与日志区域 ----
         "stage": "阶段:",
@@ -401,7 +401,7 @@ TRANSLATIONS = {
         "image_table_info": "Images/tables are auto-handled by BabelDOC layout\nDo NOT convert PDF to images before translation\nComplex diagrams recommended to use vision models",
         "smart_mode_enabled": "[Smart] Smart mode enabled, auto-optimizing concurrency",
         "qps_tip": "[Tip] Free models: 1-3, commercial/local: up to 50",
-        "qps_tooltip": "Requests per second limit. Higher = faster but may trigger API rate limits.\nSuggested values:\n  DeepSeek-V4: 20-50 (unlimited)\n  DeepSeek-Flash: 20-50\n  GLM-5:      10-25 (enterprise) / 3-10 (free)\n  Kimi-K3:    10-20\n  GPT-5:      5-15 (watch RPM limits)\n  GPT-4o:     3-10 (strict RPM)\n  Qwen3-Max:  20-50 (high concurrency)\n  LongCat-2.0: 20-50\n  Free/limited: 1-5\n  Local deploy: 50\n  Smart mode: auto-adjust",
+        "qps_tooltip": "Requests per second limit. Higher = faster but may trigger API rate limits.\nSuggested values:\n  DeepSeek-V4: 20-50 (unlimited)\n  DeepSeek-Flash: 20-50\n  GLM-5:      10-25 (enterprise) / 3-10 (free)\n  Kimi-K3:    10-20\n  GPT-5:      5-15 (watch RPM limits)\n  GPT-4o:     3-10 (strict RPM)\n  Qwen3-Max:  20-50 (high concurrency)\n  LongCat-2.5: 20-50\n  Free/limited: 1-5\n  Local deploy: 50\n  Smart mode: auto-adjust",
 
         # ---- Progress & Log ----
         "stage": "Stage:",

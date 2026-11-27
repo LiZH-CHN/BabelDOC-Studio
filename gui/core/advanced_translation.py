@@ -95,7 +95,7 @@ MODEL_PRICING = {
     "qwen3.7-flash": {"input": 0.001, "output": 0.004, "cached_input": 0.0001},
 
     # LongCat
-    "LongCat-2.0": {"input": 0.001, "output": 0.002, "cached_input": 0.0001},
+    "LongCat-2.5": {"input": 0.001, "output": 0.002, "cached_input": 0.0001},
 }
 
 # 默认价格（未知模型）

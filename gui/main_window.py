@@ -1007,7 +1007,7 @@ class MainWindow(QMainWindow):
             "  GPT-5:      5-15（注意 RPM 限额）\n"
             "  GPT-4o:     3-10（严格 RPM 限制）\n"
             "  Qwen3-Max:  20-50（高并发）\n"
-            "  LongCat-2.0: 20-50\n"
+            "  LongCat-2.5: 20-50\n"
             "  免费/限速模型: 1-5（避免触发限流）\n"
             "  本地部署模型: 50（无 API 限额）\n"
             "  智能模式: 自动动态调整并发数"
@@ -2563,9 +2563,9 @@ class MainWindow(QMainWindow):
         api_key_from_config = self.config_manager.config.last_session.api_key
 
         if not self.settings_file.exists():
-            # 默认选中 LongCat-2.0
+            # 默认选中 LongCat-2.5
             self.provider_combo.setCurrentText("LongCat")
-            self._on_model_changed("LongCat-2.0")
+            self._on_model_changed("LongCat-2.5")
             # 加载保存的 API Key
             if api_key_from_config:
                 self.api_key_edit.setText(api_key_from_config)
@@ -2579,7 +2579,11 @@ class MainWindow(QMainWindow):
             saved_provider = settings.get("provider", "全部")
             self.provider_combo.setCurrentText(saved_provider)
 
-            self.model_combo.setCurrentText(settings.get("model", "LongCat-2.0"))
+            # 已下架模型迁移：LongCat-2.0 → LongCat-2.5
+            saved_model = settings.get("model", "LongCat-2.5")
+            if saved_model == "LongCat-2.0":
+                saved_model = "LongCat-2.5"
+            self.model_combo.setCurrentText(saved_model)
             # 优先从 config_manager 加载 API Key（更安全）
             if api_key_from_config:
                 self.api_key_edit.setText(api_key_from_config)
@@ -2602,10 +2606,10 @@ class MainWindow(QMainWindow):
                 self.output_dir = settings["output_dir"]
                 self.output_dir_label.setText(f"输出: {self.output_dir}")
 
-            self._on_model_changed(settings.get("model", "LongCat-2.0"))
+            self._on_model_changed(saved_model)
         except Exception:
             self.provider_combo.setCurrentText("LongCat")
-            self._on_model_changed("LongCat-2.0")
+            self._on_model_changed("LongCat-2.5")
             if api_key_from_config:
                 self.api_key_edit.setText(api_key_from_config)
 

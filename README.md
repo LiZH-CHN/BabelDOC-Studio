@@ -42,7 +42,7 @@
   - **Kimi（月之暗面）**（kimi-k3 / k2.7-code 等）
   - **OpenAI**（GPT-5.6 系列 / GPT-4.1 等）
   - **Qwen（通义千问）**（Qwen3-Max / Qwen-Plus / Qwen-Long 等）
-  - **LongCat（美团）**（LongCat-2.0）
+  - **LongCat（美团）**（LongCat-2.5）
   - **自定义 OpenAI 兼容**（接入任意第三方或自部署模型）
 -  自动填充 **Base URL** 与 **上下文长度**，并可手动编辑
 -  实时校验 API Key 有效性
@@ -336,7 +336,7 @@ Whether you are a graduate student, researcher, or translator, BabelDOC Studio h
   - **Kimi (Moonshot)** (kimi-k3 / k2.7-code, etc.)
   - **OpenAI** (GPT-5.6 series / GPT-4.1, etc.)
   - **Qwen (Alibaba)** (Qwen3-Max / Qwen-Plus / Qwen-Long, etc.)
-  - **LongCat** (LongCat-2.0)
+  - **LongCat** (LongCat-2.5)
   - **Custom OpenAI-compatible** (any third-party or self-hosted model)
 - Auto-populates **Base URL** & **context length**, with manual override
 - Real-time **API Key validation**

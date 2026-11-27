@@ -433,8 +433,8 @@
     "context": "128K",
     "note": "图像生成专业版"
   },
-  "LongCat-2.0": {
-    "model": "LongCat-2.0",
+  "LongCat-2.5": {
+    "model": "LongCat-2.5",
     "base_url": "https://api.longcat.chat/openai/v1",
     "provider": "LongCat",
     "context": "1M",

@@ -194,7 +194,7 @@ MODEL_LIMITS: dict[str, ModelLimits] = {
     "qwen-image-3.0": _make_limits("128K"),
     "qwen-image-3.0-pro": _make_limits("128K"),
     # LongCat 系列 (1)
-    "LongCat-2.0": _make_limits("1M", max_output_tokens=65536),
+    "LongCat-2.5": _make_limits("1M", max_output_tokens=65536),
 }
 
 
