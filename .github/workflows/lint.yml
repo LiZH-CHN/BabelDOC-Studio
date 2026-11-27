@@ -14,4 +14,11 @@ jobs:
       - name: Ruff
         uses: astral-sh/ruff-action@v3
       - name: AutoCorrect
-        uses: huacnlee/autocorrect-action@bf91ab3904c2908dd8e71312a8a83ed1eb632997 # v2.13.3
+        # 锁定 v2.13.3（与本地验证一致的规则集）：autocorrect-action 为 Docker
+        # 构建、规则随上游漂移，曾导致 CI 与本地结果不一致。
+        # 存量豁免见 .autocorrectignore（43 个历史文件）。
+        run: |
+          curl -sSL --retry 3 \
+            https://github.com/huacnlee/autocorrect/releases/download/v2.13.3/autocorrect-linux-amd64.tar.gz \
+            | tar xz
+          ./autocorrect --lint
