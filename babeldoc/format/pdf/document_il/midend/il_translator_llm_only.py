@@ -31,7 +31,8 @@ from babeldoc.format.pdf.document_il.utils.paragraph_helper import (
 )
 from babeldoc.format.pdf.translation_config import TitleContextSnapshot
 from babeldoc.format.pdf.translation_config import TranslationConfig
-from babeldoc.translator.translator import BaseTranslator, OpenAITranslator
+from babeldoc.translator.translator import BaseTranslator
+from babeldoc.translator.translator import OpenAITranslator
 from babeldoc.utils.priority_thread_pool_executor import PriorityThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
@@ -797,7 +798,7 @@ class ILTranslatorLLMOnly:
                 if parsed_output is None:
                     raise json.JSONDecodeError("No valid JSON found", llm_output, 0)
             except json.JSONDecodeError as e:
-                raise Exception(f"JSON parse failed: {e}. Output preview: {llm_output[:200]}")
+                raise Exception(f"JSON parse failed: {e}. Output preview: {llm_output[:200]}") from e
 
             if isinstance(parsed_output, dict) and parsed_output.get(
                 "output", parsed_output.get("input", False)

@@ -20,8 +20,9 @@ def send_notification(title: str, message: str) -> None:
 
     global _tray_icon
     try:
-        from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QStyle
-        from PyQt6.QtGui import QIcon
+        from PyQt6.QtWidgets import QApplication
+        from PyQt6.QtWidgets import QStyle
+        from PyQt6.QtWidgets import QSystemTrayIcon
 
         app = QApplication.instance()
         if app is None:

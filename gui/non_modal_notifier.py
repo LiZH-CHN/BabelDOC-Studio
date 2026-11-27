@@ -6,12 +6,13 @@
 import logging
 import time
 from dataclasses import dataclass
-from typing import Dict
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QLabel, QPushButton, QHBoxLayout,
-)
+from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QHBoxLayout
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QPushButton
+from PyQt6.QtWidgets import QVBoxLayout
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ class NonModalNotifier:
 
     def __init__(self, parent=None):
         self._parent = parent
-        self._dialogs: Dict[str, NonModalDialog] = {}
+        self._dialogs: dict[str, NonModalDialog] = {}
 
     def notify(self, dedup_key: str, title: str, body: str,
                severity: str = "info") -> None:

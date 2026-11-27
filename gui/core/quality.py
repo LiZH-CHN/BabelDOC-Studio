@@ -4,9 +4,8 @@ QA 检查与质量评分模块
 """
 
 import re
-import time
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass
+from dataclasses import field
 from enum import Enum
 
 

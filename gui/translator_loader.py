@@ -6,7 +6,10 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Protocol, runtime_checkable
+from collections.abc import Callable
+from typing import Any
+from typing import Protocol
+from typing import runtime_checkable
 
 logger = logging.getLogger(__name__)
 

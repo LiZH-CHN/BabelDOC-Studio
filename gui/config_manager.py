@@ -9,9 +9,10 @@ import base64
 import logging
 import os
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field
 from pathlib import Path
-from typing import Optional, Dict, List, Any
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ class SecureStorage:
         # 回退：使用 SimpleEncryptor 加密后保存到配置文件
         return False
 
-    def get_secret(self, name: str) -> Optional[str]:
+    def get_secret(self, name: str) -> str | None:
         """安全读取 API Key。
 
         Args:
@@ -139,7 +140,7 @@ class SimpleEncryptor:
     生产环境建议使用 Windows Credential Manager 或 keyring
     """
 
-    def __init__(self, key: Optional[str] = None) -> None:
+    def __init__(self, key: str | None = None) -> None:
         if key is None:
             # 使用机器特定的密钥（基于用户名和机器名）
             import platform
@@ -212,7 +213,7 @@ class WindowsCredentialManager:
         self.available = False
         if os.name == 'nt':
             try:
-                import ctypes
+                import ctypes  # noqa: F401  # 可用性探测
                 self.available = True
             except ImportError:
                 pass
@@ -263,7 +264,7 @@ class WindowsCredentialManager:
         except Exception:
             return False
 
-    def read_credential(self, name: str) -> Optional[str]:
+    def read_credential(self, name: str) -> str | None:
         """从 Windows 凭据管理器读取凭据"""
         if not self.available:
             return None
@@ -428,7 +429,7 @@ class ConfigManager:
             except ImportError:
                 # 回退到 JSON 格式
                 import json
-                with open(self.config_path, 'r', encoding='utf-8') as f:
+                with open(self.config_path, encoding='utf-8') as f:
                     data = json.load(f)
 
             # 解析 LastSession
@@ -581,7 +582,7 @@ class ConfigManager:
         if self.config.auto_save:
             self.save()
 
-    def get_custom_provider_url(self, provider: str) -> Optional[str]:
+    def get_custom_provider_url(self, provider: str) -> str | None:
         """获取自定义供应商 URL。
 
         Args:
@@ -644,11 +645,11 @@ class ConfigManager:
         try:
             try:
                 import toml
-                with open(filepath, 'r', encoding='utf-8') as f:
+                with open(filepath, encoding='utf-8') as f:
                     data = toml.load(f)
             except ImportError:
                 import json
-                with open(filepath, 'r', encoding='utf-8') as f:
+                with open(filepath, encoding='utf-8') as f:
                     data = json.load(f)
 
             ls_data = data.get('LastSession', {})

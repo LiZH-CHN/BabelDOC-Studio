@@ -2,10 +2,11 @@
 
 封装"是否配置备用模型"分支决策，替换硬编码分支。
 """
-from typing import Optional, TYPE_CHECKING, Tuple
+from typing import TYPE_CHECKING
 
 from gui.resilience.diagnosis import ResilienceConfig
-from gui.resilience.policies import CircuitBreakPolicy, RetryPolicy
+from gui.resilience.policies import CircuitBreakPolicy
+from gui.resilience.policies import RetryPolicy
 
 if TYPE_CHECKING:
     from gui.translator_backend import TranslationOptions
@@ -17,7 +18,7 @@ class ResiliencePolicyFactory:
     @staticmethod
     def create(
         options: "TranslationOptions",
-    ) -> Tuple[RetryPolicy, Optional[CircuitBreakPolicy]]:
+    ) -> tuple[RetryPolicy, CircuitBreakPolicy | None]:
         config = ResilienceConfig(
             max_retries=options.max_retries,
             base_delay=options.retry_base_delay,

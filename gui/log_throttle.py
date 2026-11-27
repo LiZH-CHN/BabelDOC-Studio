@@ -7,7 +7,6 @@ import logging
 import time
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque
 
 from PyQt6.QtCore import QTimer
 
@@ -38,7 +37,7 @@ class LogThrottle:
         self._log_widget = log_widget
         self._merge_window_ms = merge_window_ms
         self._max_batch = max_batch
-        self._buffer: Deque[LogEntry] = deque()
+        self._buffer: deque[LogEntry] = deque()
         self._timer = QTimer()
         self._timer.setSingleShot(True)
         self._timer.setInterval(merge_window_ms)

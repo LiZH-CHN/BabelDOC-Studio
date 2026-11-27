@@ -3,16 +3,17 @@
 容错主流程状态机编排：分类→决策→重试/熔断/降级。
 """
 import logging
-from typing import Callable, Optional, Tuple
+from collections.abc import Callable
 
 from gui.resilience.cancellation import CancellationToken
-from gui.resilience.diagnosis import (
-    ErrorCategory, ResilienceConfig, StructuredErrorDiagnosis,
-    TranslationCancelled,
-)
-from gui.resilience.event_emitter import ResilienceEventEmitter
+from gui.resilience.diagnosis import ErrorCategory
+from gui.resilience.diagnosis import ResilienceConfig
+from gui.resilience.diagnosis import StructuredErrorDiagnosis
+from gui.resilience.diagnosis import TranslationCancelled
 from gui.resilience.error_classifier import ErrorClassifier
-from gui.resilience.policies import CircuitBreakPolicy, RetryPolicy
+from gui.resilience.event_emitter import ResilienceEventEmitter
+from gui.resilience.policies import CircuitBreakPolicy
+from gui.resilience.policies import RetryPolicy
 
 logger = logging.getLogger(__name__)
 
@@ -35,11 +36,11 @@ class ResilienceExecutor:
         self,
         classifier: ErrorClassifier,
         retry_policy: RetryPolicy,
-        circuit_policy: Optional[CircuitBreakPolicy],
+        circuit_policy: CircuitBreakPolicy | None,
         cancel_token: CancellationToken,
         emitter: ResilienceEventEmitter,
         config: ResilienceConfig,
-        model_switcher: Optional[Callable[[str, str, str], None]] = None,
+        model_switcher: Callable[[str, str, str], None] | None = None,
     ):
         self._classifier = classifier
         self._retry_policy = retry_policy
@@ -56,7 +57,7 @@ class ResilienceExecutor:
         text: str,
         rate_limit_params,
         metadata: dict,
-    ) -> Tuple[Optional[str], Optional[StructuredErrorDiagnosis]]:
+    ) -> tuple[str | None, StructuredErrorDiagnosis | None]:
         """执行容错编排。
 
         Returns:
@@ -94,7 +95,7 @@ class ResilienceExecutor:
                             decision.delay_seconds, self._config.cancel_step
                         )
                         if cancelled:
-                            raise TranslationCancelled()
+                            raise TranslationCancelled() from exc
                         attempt += 1
                         continue
 

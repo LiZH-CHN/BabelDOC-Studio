@@ -5,14 +5,12 @@
 3. 相似度阈值控制
 """
 
-import sqlite3
 import csv
 import re
+import sqlite3
 import xml.etree.ElementTree as ET
-from pathlib import Path
-from typing import Optional
 from difflib import SequenceMatcher
-
+from pathlib import Path
 
 # ============================================================
 # 1. TBX 术语库解析器
@@ -162,7 +160,7 @@ class CSVParser:
         terms = []
         
         try:
-            with open(filepath, 'r', encoding='utf-8-sig') as f:
+            with open(filepath, encoding='utf-8-sig') as f:
                 # 检测分隔符
                 sample = f.read(4096)
                 f.seek(0)
@@ -199,7 +197,7 @@ class CSVParser:
         except Exception:
             # 回退到简单解析
             try:
-                with open(filepath, 'r', encoding='utf-8-sig') as f:
+                with open(filepath, encoding='utf-8-sig') as f:
                     reader = csv.reader(f)
                     for row in reader:
                         if len(row) >= 2:
@@ -368,7 +366,7 @@ class SimilarityMatcher:
         return SimilarityMatcher.calculate_similarity(text1, text2) >= threshold
     
     @staticmethod
-    def find_best_match(query: str, candidates: list, threshold: float = 0.85) -> Optional[tuple]:
+    def find_best_match(query: str, candidates: list, threshold: float = 0.85) -> tuple | None:
         """
         在候选列表中找到最佳匹配
         
@@ -487,7 +485,7 @@ class TerminologyManager:
         
         # 2. 计算相似度并过滤
         results = []
-        for source, target, rank in fts_results:
+        for source, target, _rank in fts_results:
             sim = SimilarityMatcher.calculate_similarity(query, source)
             if sim >= threshold:
                 results.append((source, target, sim))
@@ -553,8 +551,8 @@ class TerminologyManager:
 # ============================================================
 
 if __name__ == "__main__":
-    import tempfile
     import logging
+    import tempfile
     _logger = logging.getLogger(__name__)
 
     _logger.info("=== TBX Parser Test ===")
@@ -633,7 +631,7 @@ Neural Network,神经网络
     fts.index_entries(test_entries)
     results = fts.search("Machine", 5)
     _logger.info("FTS5 search 'Machine': %d results", len(results))
-    for src, tgt, rank in results:
+    for src, tgt, _rank in results:
         _logger.info("  %s -> %s", src, tgt)
 
     fts.close()

@@ -11,11 +11,11 @@ BabelDOC AI 翻译工具
     pip install pyinstaller
 """
 
-import sys
+import argparse
 import os
 import shutil
 import subprocess
-import argparse
+import sys
 from pathlib import Path
 
 # 项目根目录

@@ -4,13 +4,12 @@
 提供翻译记忆库的增删改查、导入导出功能
 """
 
-import sqlite3
-import json
 import hashlib
+import json
+import sqlite3
 import time
-from pathlib import Path
-from typing import Optional
 from dataclasses import dataclass
+from pathlib import Path
 
 from gui.core.sqlite_utils import safe_sqlite_connect
 
@@ -34,7 +33,7 @@ class TMEntry:
 class TranslationMemory:
     """翻译记忆库管理器"""
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             db_path = Path(__file__).parent.parent.parent / "data" / "translation_memory.db"
         self.db_path = db_path
@@ -195,7 +194,7 @@ class TranslationMemory:
         except Exception:
             return False
 
-    def get_exact_match(self, text: str, lang_in: str, lang_out: str) -> Optional[TMEntry]:
+    def get_exact_match(self, text: str, lang_in: str, lang_out: str) -> TMEntry | None:
         """精确匹配"""
         text_hash = self._hash_text(text)
 
@@ -332,7 +331,7 @@ class TranslationMemory:
 
     def _import_json(self, filepath: str) -> int:
         """从 JSON 导入"""
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             data = json.load(f)
 
         count = 0
@@ -352,7 +351,7 @@ class TranslationMemory:
         """从 CSV 导入"""
         import csv
         count = 0
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 if self.add_translation(

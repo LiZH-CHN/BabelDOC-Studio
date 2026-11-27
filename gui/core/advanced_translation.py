@@ -4,13 +4,12 @@
 """
 
 import json
-import time
 import sqlite3
-import hashlib
-from pathlib import Path
-from typing import Optional
-from dataclasses import dataclass, field
+import time
 from collections import defaultdict
+from dataclasses import dataclass
+from dataclasses import field
+from pathlib import Path
 
 
 # 探针 6 加固：SQLite 安全连接工厂（WAL + 30s busy_timeout）
@@ -154,7 +153,7 @@ class CostSummary:
 class CostAnalyzer:
     """翻译成本分析器"""
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             db_path = Path(__file__).parent.parent.parent / "data" / "cost_analysis.db"
         self.db_path = db_path
@@ -439,6 +438,7 @@ class MultiEngineTranslator:
             TranslationCandidate 列表
         """
         import asyncio
+
         import httpx
         import openai
 
@@ -557,7 +557,7 @@ class FeedbackEntry:
 class AdaptiveMT:
     """自适应机器翻译 - 从用户反馈中学习"""
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             db_path = Path(__file__).parent.parent.parent / "data" / "adaptive_mt.db"
         self.db_path = db_path
@@ -615,7 +615,7 @@ class AdaptiveMT:
         corr_words = corrected.split()
 
         if len(orig_words) == len(corr_words):
-            for ow, cw in zip(orig_words, corr_words):
+            for ow, cw in zip(orig_words, corr_words, strict=False):
                 if ow != cw and len(ow) > 2:
                     # 检查是否已有此规则
                     existing = conn.execute(
@@ -661,7 +661,7 @@ class AdaptiveMT:
             return ""
 
         addon = "\n\n根据用户偏好，请使用以下翻译风格：\n"
-        for pattern, replacement, hits in rules[:10]:
+        for pattern, replacement, _hits in rules[:10]:
             addon += f'  - 将 "{pattern}" 翻译为 "{replacement}"\n'
 
         return addon
@@ -759,7 +759,7 @@ class ImageTranslator:
             results = []
 
             for page_num in range(len(doc)):
-                page = page[page_num]
+                page = doc[page_num]
                 # 获取文本块
                 blocks = page.get_text("dict")["blocks"]
                 for block in blocks:
@@ -833,7 +833,7 @@ class ImageTranslator:
     def is_available(self) -> bool:
         """检查 OCR 功能是否可用"""
         try:
-            import pymupdf
+            import pymupdf  # noqa: F401  # 可用性探测
             return True
         except ImportError:
             return False

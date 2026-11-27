@@ -5,10 +5,11 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TYPE_CHECKING
+from typing import TYPE_CHECKING
+from typing import Any
 
 if TYPE_CHECKING:
-    import openai
+    pass
 
 from PyQt6.QtCore import QObject
 from PyQt6.QtCore import Qt
@@ -1582,7 +1583,7 @@ class MainWindow(QMainWindow):
         model2 = self.multi_model2_combo.currentText().strip()
         if not model2:
             return ""
-        for preset_name, preset_cfg in _get_preset_models_dict().items():
+        for _preset_name, preset_cfg in _get_preset_models_dict().items():
             if preset_cfg.get("model") == model2:
                 return preset_cfg.get("base_url", "")
         # 常见模型兜底地址，避免空 base_url 导致协议错误
@@ -1705,7 +1706,7 @@ class MainWindow(QMainWindow):
         self.output_dir_label.setText(f"输出: {actual_output_dir_str}")
 
         context = ""
-        for preset_name, preset_cfg in _get_preset_models_dict().items():
+        for _preset_name, preset_cfg in _get_preset_models_dict().items():
             if preset_cfg.get("model") == self.model_name_edit.text().strip():
                 context = preset_cfg.get("context", "")
                 break

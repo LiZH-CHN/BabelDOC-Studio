@@ -2,11 +2,11 @@
 """BabelDOC AI 翻译工具 - 主入口
 打包入口点
 """
+import logging
 import logging.handlers
+import os
 import re
 import sys
-import os
-import logging
 from pathlib import Path
 
 # 确保项目根目录在路径中
@@ -159,7 +159,8 @@ class FontManager:
         try:
             ok, fallback, _ = cls.precheck()
             if not ok and fallback:
-                from PyQt6.QtGui import QFontDatabase, QFont
+                from PyQt6.QtGui import QFont
+                from PyQt6.QtGui import QFontDatabase
                 font_db = QFontDatabase()
                 family = QFontDatabase.families(font_db)
                 # 优先使用微软雅黑
@@ -173,8 +174,8 @@ class FontManager:
 
 def main():
     """主函数"""
-    from PyQt6.QtWidgets import QApplication
     from PyQt6.QtCore import Qt
+    from PyQt6.QtWidgets import QApplication
 
     # 探针 5 加固：启动前字体预检
     font_ok, fallback_font, font_msg = FontManager.precheck()

@@ -5,22 +5,21 @@
 采用中间件模式，不修改 BabelDOC 源码
 """
 
+import asyncio
+import logging
 import re
 import time
-import asyncio
-import sqlite3
-import logging
-from pathlib import Path
-from typing import Optional, TYPE_CHECKING, Any, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field
 from enum import Enum
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-from gui.translator_loader import (
-    TranslatorLoader,
-    TranslatorImportError,
-    get_default_loader,
-)
-from gui.resilience.diagnosis import TranslatedFailure, TranslationCancelled
+from gui.resilience.diagnosis import TranslatedFailure
+from gui.resilience.diagnosis import TranslationCancelled
+from gui.translator_loader import TranslatorImportError
+from gui.translator_loader import TranslatorLoader
+from gui.translator_loader import get_default_loader
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +198,8 @@ class PreProcessor:
     def _init_modules(self):
         """初始化各子模块"""
         # 术语替换器
-        from gui.core.term_replacer import TermReplacer, TermInjector, create_default_replacer
+        from gui.core.term_replacer import TermInjector
+        from gui.core.term_replacer import create_default_replacer
         self.term_replacer = create_default_replacer()
         self.term_injector = TermInjector()
 
@@ -387,7 +387,8 @@ class QAGate:
     """
 
     def __init__(self):
-        from gui.core.quality import QAChecker, QualityScorer
+        from gui.core.quality import QAChecker
+        from gui.core.quality import QualityScorer
         self.qa_checker = QAChecker()
         self.scorer = QualityScorer()
 
@@ -776,7 +777,7 @@ class MultiEngineManager:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         output = {}
-        for key, result in zip(["engine1", "engine2"], results):
+        for key, result in zip(["engine1", "engine2"], results, strict=False):
             if isinstance(result, Exception):
                 output[key] = {"error": str(result)}
             else:
@@ -824,7 +825,7 @@ class MultiEngineManager:
             elapsed = (time.monotonic() - self.start_times[engine_id]) * 1000
             return {"error": str(e), "latency_ms": elapsed, "model": model}
 
-    def select_best(self, results: dict) -> Optional[dict]:
+    def select_best(self, results: dict) -> dict | None:
         """根据策略选择最佳结果"""
         valid = {k: v for k, v in results.items() if "error" not in v}
 
@@ -878,7 +879,7 @@ class AdaptiveFallbackManager:
         self._current_model = primary_model
         self._failed_models = set()
 
-    def should_switch(self, latency_seconds: float, error: Optional[str] = None) -> bool:
+    def should_switch(self, latency_seconds: float, error: str | None = None) -> bool:
         """判断是否应该切换模型。
 
         Returns:
@@ -897,7 +898,7 @@ class AdaptiveFallbackManager:
 
         return False
 
-    def switch(self) -> Optional[str]:
+    def switch(self) -> str | None:
         """执行模型切换。
 
         Returns:
@@ -941,7 +942,6 @@ class AdaptiveFallbackManager:
             (result, used_model, error)
             若熔断则 error 包含熔断信息
         """
-        import time as _time
 
         # 第一次尝试：主模型
         result, latency, error = translate_func(self._current_model, text)

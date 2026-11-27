@@ -3,12 +3,12 @@
 异常链根因保真、三级分类、凭据脱敏封装。
 """
 import re
-from abc import ABC, abstractmethod
+from abc import ABC
+from abc import abstractmethod
 
 from gui.resilience.credential_sanitizer import CredentialSanitizer
-from gui.resilience.diagnosis import (
-    ErrorCategory, StructuredErrorDiagnosis,
-)
+from gui.resilience.diagnosis import ErrorCategory
+from gui.resilience.diagnosis import StructuredErrorDiagnosis
 
 _STATUS_PATTERN = re.compile(r"\b(429|401|404|402|500|502|503|504)\b")
 

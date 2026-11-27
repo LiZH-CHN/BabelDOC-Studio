@@ -2,15 +2,16 @@
 
 可重试错误退避决策、主备熔断切换决策、降级终止决策，工厂封装分支装配。
 """
-from abc import ABC, abstractmethod
-from typing import Optional, TYPE_CHECKING
+from abc import ABC
+from abc import abstractmethod
+from typing import TYPE_CHECKING
 
-from gui.resilience.diagnosis import (
-    PolicyDecision, ResilienceConfig, StructuredErrorDiagnosis,
-)
+from gui.resilience.diagnosis import PolicyDecision
+from gui.resilience.diagnosis import ResilienceConfig
+from gui.resilience.diagnosis import StructuredErrorDiagnosis
 
 if TYPE_CHECKING:
-    from gui.translator_backend import TranslationOptions
+    pass
 
 
 class ResiliencePolicy(ABC):

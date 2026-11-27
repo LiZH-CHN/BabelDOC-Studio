@@ -60,3 +60,4 @@ temp.jpg
 
 # officeclaw 聊天工具本地生成物
 /files/
+.coverage

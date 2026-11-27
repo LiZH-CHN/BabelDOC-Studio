@@ -4,18 +4,34 @@
 """
 
 from pathlib import Path
-from PyQt6.QtCore import Qt, QAbstractTableModel, QModelIndex
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QTabWidget,
-    QLabel, QLineEdit, QPushButton, QTableView,
-    QMessageBox, QFileDialog, QComboBox, QTextEdit,
-    QCheckBox, QSpinBox, QGroupBox, QHeaderView,
-    QFormLayout, QWidget, QSplitter, QTextBrowser,
-)
 
-from gui.core import TranslationMemory, GlossaryManager, TMEntry, GlossaryEntry
-from gui.core.quality import QAChecker, QualityScorer, Severity
+from PyQt6.QtCore import QAbstractTableModel
+from PyQt6.QtCore import QModelIndex
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QCheckBox
+from PyQt6.QtWidgets import QComboBox
+from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QFileDialog
+from PyQt6.QtWidgets import QFormLayout
+from PyQt6.QtWidgets import QGroupBox
+from PyQt6.QtWidgets import QHBoxLayout
+from PyQt6.QtWidgets import QHeaderView
+from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLineEdit
+from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtWidgets import QPushButton
+from PyQt6.QtWidgets import QTableView
+from PyQt6.QtWidgets import QTabWidget
+from PyQt6.QtWidgets import QTextBrowser
+from PyQt6.QtWidgets import QTextEdit
+from PyQt6.QtWidgets import QVBoxLayout
+from PyQt6.QtWidgets import QWidget
+
+from gui.core import GlossaryManager
+from gui.core import TranslationMemory
+from gui.core.quality import QAChecker
+from gui.core.quality import QualityScorer
+from gui.core.quality import Severity
 
 
 class TMTableModel(QAbstractTableModel):
@@ -371,7 +387,7 @@ class QualityDialog(QDialog):
             "空格一致性": QCheckBox("检查首尾空格一致性"),
         }
 
-        for name, checkbox in self.qa_rules.items():
+        for _name, checkbox in self.qa_rules.items():
             checkbox.setChecked(True)
             rules_layout.addWidget(checkbox)
 

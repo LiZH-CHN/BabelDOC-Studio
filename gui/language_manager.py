@@ -2,11 +2,10 @@
 
 提供中英双语界面支持，通过字典映射实现界面文字切换。
 """
-from enum import Enum
-from typing import Optional
-
 import json
+from enum import Enum
 from pathlib import Path
+from typing import Optional
 
 
 class Language(Enum):
@@ -686,7 +685,7 @@ class LanguageManager:
         """从文件加载语言配置"""
         try:
             if LANGUAGE_CONFIG_PATH.exists():
-                with open(LANGUAGE_CONFIG_PATH, 'r', encoding='utf-8') as f:
+                with open(LANGUAGE_CONFIG_PATH, encoding='utf-8') as f:
                     config = json.load(f)
                 lang_code = config.get("language", "zh")
                 self._current_language = Language(lang_code)

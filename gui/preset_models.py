@@ -2,7 +2,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from gui.config_manager import get_config_dir
 
@@ -10,14 +10,14 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["get_preset_models", "get_model_config"]
 
-_preset_cache: Dict[str, Dict[str, Any]] | None = None
+_preset_cache: dict[str, dict[str, Any]] | None = None
 _PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def _load_preset_file(path: Path) -> Dict[str, Dict[str, Any]]:
+def _load_preset_file(path: Path) -> dict[str, dict[str, Any]]:
     """从 JSON 文件加载预设模型配置。"""
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except FileNotFoundError:
         return {}
@@ -29,7 +29,7 @@ def _load_preset_file(path: Path) -> Dict[str, Dict[str, Any]]:
         logger.warning("预设模型配置格式非法（非字典）: %s", path)
         return {}
 
-    result: Dict[str, Dict[str, Any]] = {}
+    result: dict[str, dict[str, Any]] = {}
     for name, config in data.items():
         if not isinstance(config, dict):
             logger.warning("预设模型 '%s' 配置非字典，跳过", name)
@@ -44,7 +44,7 @@ def _load_preset_file(path: Path) -> Dict[str, Dict[str, Any]]:
     return result
 
 
-def get_preset_models() -> Dict[str, Dict[str, Any]]:
+def get_preset_models() -> dict[str, dict[str, Any]]:
     """获取预设模型配置字典。
 
     按优先级定位配置文件：
@@ -74,7 +74,7 @@ def get_preset_models() -> Dict[str, Dict[str, Any]]:
     return _preset_cache
 
 
-def get_model_config(name: str) -> Dict[str, Any]:
+def get_model_config(name: str) -> dict[str, Any]:
     """按名称查询单条预设模型配置。
 
     未命中或入参非法时返回空字典，永不抛异常。

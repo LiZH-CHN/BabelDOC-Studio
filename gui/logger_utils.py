@@ -7,8 +7,6 @@ import logging
 import logging.handlers
 import sys
 from pathlib import Path
-from typing import Optional
-
 
 # ============================================================
 # 日志配置常量
@@ -23,7 +21,7 @@ DEFAULT_LOG_FILE_BACKUP_COUNT: int = 5
 def get_logger(
     name: str,
     level: int = DEFAULT_LOG_LEVEL,
-    log_file: Optional[Path] = None,
+    log_file: Path | None = None,
     fmt: str = DEFAULT_LOG_FORMAT,
 ) -> logging.Logger:
     """获取配置好的日志记录器。
@@ -76,7 +74,7 @@ def get_logger(
 
 def setup_root_logger(
     level: int = DEFAULT_LOG_LEVEL,
-    log_file: Optional[Path] = None,
+    log_file: Path | None = None,
 ) -> None:
     """配置根 logger。
 

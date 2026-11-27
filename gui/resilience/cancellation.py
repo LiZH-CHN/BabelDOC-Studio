@@ -3,7 +3,7 @@
 分片退避与取消探测，使退避等待不阻塞 GUI 主线程且取消响应延迟 ≤ step。
 """
 import time
-from typing import Callable
+from collections.abc import Callable
 
 
 class CancellationToken:

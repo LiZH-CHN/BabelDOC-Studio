@@ -10,7 +10,6 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum
-from typing import Deque, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +36,7 @@ class WorkerRecord:
     worker: object
     state: LifecycleState
     finalized: bool = False
-    terminal: Optional[TerminalState] = None
+    terminal: TerminalState | None = None
     registered_at: float = 0.0
 
 
@@ -57,8 +56,8 @@ class WorkerLifecycleManager:
     _REGISTRY_CAPACITY = 8
 
     def __init__(self):
-        self._registry: Dict[int, WorkerRecord] = {}
-        self._terminal_history: Deque[WorkerRecord] = deque(
+        self._registry: dict[int, WorkerRecord] = {}
+        self._terminal_history: deque[WorkerRecord] = deque(
             maxlen=self._REGISTRY_CAPACITY
         )
         self._next_id = 1

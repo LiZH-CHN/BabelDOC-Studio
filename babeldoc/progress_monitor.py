@@ -2,7 +2,6 @@ import asyncio
 import logging
 import threading
 import time
-from asyncio import CancelledError
 from collections.abc import Callable
 from typing import Optional
 

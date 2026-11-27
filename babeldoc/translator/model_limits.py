@@ -53,9 +53,9 @@ def _make_limits(
     context: str,
     *,
     max_output_tokens: int = 8192,
-    max_rpm: int = 60,
-    max_tpm: int = 100000,
-    max_concurrency: int = 4,
+    max_rpm: int = 60,  # noqa: ARG001  # 预留接口：分支内直接赋值
+    max_tpm: int = 100000,  # noqa: ARG001  # 预留接口
+    max_concurrency: int = 4,  # noqa: ARG001  # 预留接口
 ) -> ModelLimits:
     """从 context 字符串构建 ModelLimits（内部辅助函数）。"""
     ctx = _parse_context(context)

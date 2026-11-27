@@ -131,13 +131,33 @@ convention = "google"
 max-complexity = 10 # 函数圈复杂度阈值
 
 [tool.ruff.lint.per-file-ignores]
-"babeldoc/babeldoc_exception/BabelDOCException.py" = ["N999"]
+"babeldoc/babeldoc_exception/BabelDOCException.py" = ["N999", "N818"]
 "babeldoc/format/pdf/pdfinterp.py" = ["N"] # 忽略命名规范
 "babeldoc/tools/executor/babeldoc_adapter.py" = ["F401"]
 "babeldoc/tools/executor/server.py" = ["N802"]
 "tests/*" = ["S101"]            # 在测试文件中允许 assert
 "scripts/*/tests/*" = ["S101", "S106"]  # scaffold tests: allow assert + token fixture
 "**/__init__.py" = ["F401"]     # 允许未使用的导入
+
+# ---- 存量代码基线（2026-11 收编，后续逐文件清偿）----
+# 以下条目为历史遗留的风格/防御性模式：subprocess 本地调用、Qt 惯例命名、
+# open()/pathlib 混用等。新代码不应仿效；清偿后从对应列表移除。
+"build.py" = ["S603", "PTH123"]
+"gui/main_window.py" = ["S603", "S607", "PTH123", "N802"]
+"gui/main.py" = ["E402"]
+"gui/config_manager.py" = ["PTH123", "N806"]
+"gui/language_manager.py" = ["PTH123"]
+"gui/preset_models.py" = ["PTH123"]
+"gui/fault_tolerance.py" = ["ARG001", "ARG005"]
+"gui/quality_dialogs.py" = ["B008", "N802"]
+"gui/core/__init__.py" = ["E731", "ARG005"]
+"gui/core/advanced_translation.py" = ["PTH123", "PTH108"]
+"gui/core/translation_memory.py" = ["PTH123", "A002", "A001", "S324"]
+"gui/core/glossary_manager.py" = ["PTH123", "S314", "A002"]
+"gui/core/terminology_manager.py" = ["S314", "PTH123", "ARG004", "A002", "A001"]
+"gui/resilience/diagnosis.py" = ["N818"]
+"babeldoc/translator/translator.py" = ["PTH118"]
+"babeldoc/format/pdf/document_il/backend/pdf_creater.py" = ["PTH105"]
 # 忽略 S311 警告，因为这是有意的
 "babeldoc/format/pdf/document_il/midend/paragraph_finder.py" = ["S311"]
 "docs/*" = ["A001"]

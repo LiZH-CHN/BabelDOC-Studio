@@ -1,4 +1,3 @@
-import certifi
 import contextlib
 import logging
 import os
@@ -10,8 +9,9 @@ import time
 import unicodedata
 from abc import ABC
 from abc import abstractmethod
-from typing import Any, Optional
+from typing import Any
 
+import certifi
 import httpx
 import openai
 from tenacity import before_sleep_log
@@ -22,13 +22,10 @@ from tenacity import wait_exponential
 
 from babeldoc.babeldoc_exception.BabelDOCException import ContentFilterError
 from babeldoc.translator.cache import TranslationCache
-from babeldoc.translator.model_limits import (
-    DEFAULT_TEXT_MIN_TOKENS,
-    MAX_OUTPUT_TOKENS_CAP,
-    MIN_OUTPUT_TOKENS,
-    compute_output_token_budget,
-    get_model_limits,
-)
+from babeldoc.translator.model_limits import DEFAULT_TEXT_MIN_TOKENS
+from babeldoc.translator.model_limits import MIN_OUTPUT_TOKENS
+from babeldoc.translator.model_limits import compute_output_token_budget
+from babeldoc.translator.model_limits import get_model_limits
 from babeldoc.utils.atomic_integer import AtomicInteger
 
 logger = logging.getLogger(__name__)

@@ -4,8 +4,6 @@
 """
 
 import re
-from collections import Counter
-
 
 DOMAIN_KEYWORDS = {
     "AI/计算机科学": [

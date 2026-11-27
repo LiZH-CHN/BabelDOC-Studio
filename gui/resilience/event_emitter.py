@@ -3,7 +3,7 @@
 内部事件→Pipeline _emit/Worker 信号的桥接，复用 gui_freeze_fix 呈现通道。
 """
 import logging
-from typing import Callable, Optional
+from collections.abc import Callable
 
 from gui.resilience.diagnosis import StructuredErrorDiagnosis
 
@@ -20,9 +20,9 @@ class ResilienceEventEmitter:
     def __init__(
         self,
         pipeline_emit: Callable[[str, object], None],
-        retry_happened_emit: Optional[Callable[[int, float, str], None]] = None,
-        network_paused_emit: Optional[Callable[[str], None]] = None,
-        network_resumed_emit: Optional[Callable[[], None]] = None,
+        retry_happened_emit: Callable[[int, float, str], None] | None = None,
+        network_paused_emit: Callable[[str], None] | None = None,
+        network_resumed_emit: Callable[[], None] | None = None,
     ):
         self._emit = pipeline_emit
         self._retry_happened = retry_happened_emit

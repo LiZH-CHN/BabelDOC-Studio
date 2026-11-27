@@ -4,12 +4,11 @@
 提供术语库的增删改查、导入导出功能
 """
 
-import sqlite3
 import json
+import sqlite3
 import time
-from pathlib import Path
-from typing import Optional
 from dataclasses import dataclass
+from pathlib import Path
 
 from gui.core.sqlite_utils import safe_sqlite_connect
 
@@ -31,7 +30,7 @@ class GlossaryEntry:
 class GlossaryManager:
     """术语库管理器"""
 
-    def __init__(self, db_path: Optional[Path] = None):
+    def __init__(self, db_path: Path | None = None):
         if db_path is None:
             db_path = Path(__file__).parent.parent.parent / "data" / "translation_memory.db"
         self.db_path = db_path
@@ -93,7 +92,7 @@ class GlossaryManager:
         with safe_sqlite_connect(self.db_path) as conn:
             conn.execute("DELETE FROM glossary WHERE id = ?", (term_id,))
 
-    def search_term(self, term: str, lang_in: str, lang_out: str) -> Optional[GlossaryEntry]:
+    def search_term(self, term: str, lang_in: str, lang_out: str) -> GlossaryEntry | None:
         """查找术语"""
         with safe_sqlite_connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
@@ -179,7 +178,7 @@ class GlossaryManager:
         """从 CSV 导入"""
         import csv
         count = 0
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 if self.add_term(
@@ -195,7 +194,7 @@ class GlossaryManager:
 
     def _import_json(self, filepath: str) -> int:
         """从 JSON 导入"""
-        with open(filepath, "r", encoding="utf-8") as f:
+        with open(filepath, encoding="utf-8") as f:
             data = json.load(f)
 
         count = 0

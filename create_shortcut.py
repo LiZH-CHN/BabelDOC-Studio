@@ -1,9 +1,9 @@
 """
 创建桌面快捷方式 - 论文翻译
 """
-import os
 import sys
 from pathlib import Path
+
 
 def create_desktop_shortcut():
     """创建桌面快捷方式"""
