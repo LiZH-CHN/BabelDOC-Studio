@@ -368,7 +368,7 @@
     "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "provider": "Qwen",
     "context": "256K",
-    "note": "视觉-语言多模态旗舰"
+    "note": "视觉 - 语言多模态旗舰"
   },
   "Qwen3.5-122-A10B": {
     "model": "qwen3.5-122-a10b",
@@ -473,7 +473,7 @@
     "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
     "provider": "Qwen",
     "context": "128K",
-    "note": "顶级视觉+语言"
+    "note": "顶级视觉 + 语言"
   },
   "Qwen2.5-VL-72B-Instruct": {
     "model": "qwen2.5-vl-72b-instruct",
