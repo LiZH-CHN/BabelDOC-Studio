@@ -515,11 +515,16 @@ class OpenAITranslator(BaseTranslator):
         # 提前校验关键参数，避免生成无意义的网络请求或空指针异常
         if not model or not str(model).strip():
             raise ValueError("OpenAITranslator 初始化失败：model 不能为空")
-        if not base_url or not str(base_url).strip():
+        # base_url 为 None 时沿用 openai SDK 默认官方端点（CLI --openai 不带
+        # --openai-base-url 的合法路径）；仅拒绝显式传入的空串/空白
+        if base_url is not None and not str(base_url).strip():
             raise ValueError(f"OpenAITranslator 初始化失败：base_url 不能为空 (model={model})")
-        base_url = str(base_url).strip()
+        if base_url is not None:
+            base_url = str(base_url).strip()
         model = str(model).strip()
-        if not (base_url.startswith("http://") or base_url.startswith("https://")):
+        if base_url is not None and not (
+            base_url.startswith("http://") or base_url.startswith("https://")
+        ):
             raise ValueError(
                 f"OpenAITranslator 初始化失败：base_url 必须以 http:// 或 https:// 开头 (base_url={base_url})"
             )

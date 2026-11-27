@@ -17,7 +17,7 @@ classifiers = [
 ]
 keywords = ["PDF"]
 dependencies = [
-    "bitstring>=4.3.0",
+    "bitstring>=4.3.0,<5.0",  # 5.0 移除 BitStream/ConstBitStream（2026-11 破坏性变更）
     "configargparse>=1.7",
     "httpx[socks]>=0.27.0",
     "huggingface-hub>=0.27.0",

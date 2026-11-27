@@ -1,0 +1,49 @@
+# AutoCorrect 存量豁免基线（2026-11 收编）
+# 以下文件含历史中文文案的排版模式（半角冒号/正则内空格等），
+# 自动改写会破坏语义（如正则备选项被插入空格），故整文件豁免。
+# 新文件不受影响，仍接受排版检查。清偿后请从此列表移除。
+README.md
+babeldoc/format/pdf/document_il/backend/pdf_creater.py
+babeldoc/format/pdf/document_il/midend/il_translator_llm_only.py
+babeldoc/format/pdf/result_merger.py
+babeldoc/translator/model_limits.py
+babeldoc/translator/translator.py
+build.py
+config/preset_models.json
+create_shortcut.py
+gui/config_manager.py
+gui/core/__init__.py
+gui/core/advanced_translation.py
+gui/core/ai_glossary.py
+gui/core/quality.py
+gui/core/terminology_manager.py
+gui/fault_tolerance.py
+gui/freeze_guard/backend_activity.py
+gui/freeze_guard/exempt_phase.py
+gui/freeze_guard/exempt_phase_registry.py
+gui/freeze_guard/freeze_diagnosis.py
+gui/freeze_guard/freeze_judge.py
+gui/freeze_guard/safe_stop_guard.py
+gui/freeze_guard/threshold_validator.py
+gui/language_manager.py
+gui/log_throttle.py
+gui/main_window.py
+gui/non_modal_notifier.py
+gui/notify.py
+gui/preset_models.py
+gui/quality_dialogs.py
+gui/resilience/cancellation.py
+gui/resilience/credential_sanitizer.py
+gui/resilience/diagnosis.py
+gui/resilience/error_classifier.py
+gui/resilience/event_emitter.py
+gui/resilience/executor.py
+gui/resilience/policies.py
+gui/translation_worker.py
+gui/translator_backend.py
+gui/translator_loader.py
+gui/worker_lifecycle.py
+main.py
+setup.sh
+/config/preset_models.json
+config/*.json
