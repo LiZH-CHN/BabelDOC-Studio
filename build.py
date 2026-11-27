@@ -91,6 +91,8 @@ def build(mode: str = 'onefile'):
         '--add-data', f'{PROJECT_ROOT / "babeldoc"}{os.pathsep}babeldoc',
         '--add-data', f'{PROJECT_ROOT / "gui"}{os.pathsep}gui',
         '--add-data', f'{PROJECT_ROOT / "api_config.json"}{os.pathsep}.',
+        # tiktoken 编码缓存（o200k_base）：随包分发，冻结环境离线可用
+        '--add-data', f'{PROJECT_ROOT / "config" / "tiktoken_cache"}{os.pathsep}tiktoken_cache',
         # 隐藏导入
         '--hidden-import', 'babeldoc',
         '--hidden-import', 'babeldoc.format.pdf.high_level',
@@ -135,6 +137,10 @@ def build(mode: str = 'onefile'):
         '--hidden-import', 'bitstring.bitstore_bitarray',
         '--hidden-import', 'bitstring.bitstore_bitarray_helpers',
         '--hidden-import', 'bitstring.bitstore_common_helpers',
+        # tiktoken_ext 是命名空间插件包，openai_public 由 pkgutil 运行时发现，
+        # 静态分析不可见；缺失会导致 o200k_base 未注册：
+        # ValueError: Unknown encoding o200k_base
+        '--hidden-import', 'tiktoken_ext.openai_public',
         '--hidden-import', 'hyperscan',
         '--hidden-import', 'rtree',
         '--hidden-import', 'charset_normalizer',
@@ -160,7 +166,9 @@ def build(mode: str = 'onefile'):
         '--exclude-module', 'pip',
         '--exclude-module', '_tkinter',
         '--exclude-module', 'tkinter',
-        '--exclude-module', 'unittest',
+        # 不要排除 unittest：scipy 的 array-api 兼容层在 import 期克隆 numpy，
+        # 会触发 numpy.testing -> from unittest import TestCase，冻结后会报
+        # ModuleNotFoundError: No module named 'unittest'（翻译器模块缺失）
         # 入口
         str(PROJECT_ROOT / 'main.py'),
     ]

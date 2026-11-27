@@ -27,11 +27,14 @@ class AsyncCallback:
 
     def finished_callback(self, *args, **kwargs):
         # Whenever a finished is called, add to the queue as with step, but also set finished to True, so __anext__
-        # will terminate after processing the remaining items
+        # will terminate after processing the remaining items.
+        # 先置位再入队：step_callback 内含 0.01s sleep，若先入队后置位，
+        # 消费者在窗口内回查会看到 finished=False + 队列空，进而永久阻塞在
+        # queue.get()（表现为翻译完成后卡死）。置位必须先行，消除该竞态。
         if self.finished:
             return
-        self.step_callback(*args, **kwargs)
         self.finished = True
+        self.step_callback(*args, **kwargs)
 
     def __await__(self):
         # Since this implements __anext__, this can return itself

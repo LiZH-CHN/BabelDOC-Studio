@@ -725,7 +725,9 @@ def do_translate(
         else:
             logger.error(f"translate error: {e}")
         pm.disable = False
-        pm.translate_error(e)
+        # 事件契约中 error 为字符串（见上方 docstring），统一 str 化，
+        # 避免异常对象被消费端做字符串运算（kw in err_msg）时变成 TypeError
+        pm.translate_error(str(e))
         raise
     finally:
         logger.debug("do_translate finally")

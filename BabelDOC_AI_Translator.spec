@@ -30,7 +30,7 @@ a = Analysis(
     # 二进制文件
     binaries=[],
     
-    # 数据文件
+        # 数据文件
     datas=[
         # BabelDOC 核心文件
         (str(PROJECT_ROOT / 'babeldoc'), 'babeldoc'),
@@ -38,6 +38,8 @@ a = Analysis(
         (str(PROJECT_ROOT / 'gui'), 'gui'),
         # 配置文件模板
         (str(PROJECT_ROOT / 'api_config.json'), '.'),
+        # tiktoken 编码缓存（o200k_base）：随包分发，冻结环境离线可用
+        (str(PROJECT_ROOT / 'config' / 'tiktoken_cache'), 'tiktoken_cache'),
     ],
     
     # 隐藏导入（PyInstaller 无法自动检测的模块）
@@ -101,6 +103,8 @@ a = Analysis(
         'bitstring.bitstore_bitarray',
         'bitstring.bitstore_bitarray_helpers',
         'bitstring.bitstore_common_helpers',
+        # tiktoken_ext 命名空间插件，openai_public 由 pkgutil 运行时发现，需显式登记
+        'tiktoken_ext.openai_public',
         'hyperscan',
         'rtree',
         'scipy',
@@ -131,7 +135,8 @@ a = Analysis(
         'pip',
         '_tkinter',
         'tkinter',
-        'unittest',
+        # 不要排除 unittest：scipy array-api 兼容层 import 期克隆 numpy 会触发
+        # numpy.testing -> from unittest import TestCase，冻结后导入即失败
     ],
     
     # hooks 目录

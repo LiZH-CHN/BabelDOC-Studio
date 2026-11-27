@@ -116,6 +116,8 @@ class TranslationOptions:
     model: str = ""
     lang_in: str = "en"
     lang_out: str = "zh"
+    # 目标语言显示名（如“中文”），用于产物命名前缀“<语言>翻译_”
+    lang_out_display: str = "中文"
     input_file: str = ""
     output_dir: str = ""
     pages: str = ""
@@ -1052,6 +1054,7 @@ class TranslationPipeline:
                 input_file=self.options.input_file,
                 lang_in=self.options.lang_in,
                 lang_out=self.options.lang_out,
+                lang_out_display=self.options.lang_out_display,
                 doc_layout_model=doc_layout_model,
                 pages=self.options.pages or None,
                 output_dir=self.options.output_dir if self.options.output_dir else None,
@@ -1071,9 +1074,15 @@ class TranslationPipeline:
             async for event in self.loader.load_async_translate()(config):
                 event_type = event.get("type", "")
                 if event_type == "finish":
-                    translate_result = event.get("result")
+                    # 库端事件契约为 translate_result（见 high_level docstring），
+                    # 兼容历史 result 键名，避免取到 None 误报“翻译结果为空”
+                    translate_result = event.get("translate_result") or event.get(
+                        "result"
+                    )
                 elif event_type == "error":
-                    err_msg = event.get("error", "未知错误")
+                    # 防御性 str：库端已统一传字符串，此处兜底避免异常对象
+                    # 进入关键字匹配后抛 TypeError 掩盖真实错误
+                    err_msg = str(event.get("error") or "未知错误")
                     # 识别公式/排版结构异常，降级处理
                     if any(
                         kw in err_msg

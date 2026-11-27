@@ -18,6 +18,11 @@ if str(PROJECT_ROOT) not in sys.path:
 if getattr(sys, 'frozen', False):
     # 打包后的环境
     os.environ['BABELDOC_CONFIG_DIR'] = str(Path(sys._MEIPASS) / 'data')
+    # 冻结环境使用包内自带的 tiktoken 编码缓存（离线可用）。
+    # 必须在导入 babeldoc.const 之前设置：const 用 setdefault 尊重此值。
+    os.environ.setdefault(
+        'TIKTOKEN_CACHE_DIR', str(Path(sys._MEIPASS) / 'tiktoken_cache')
+    )
 else:
     # 开发环境
     pass

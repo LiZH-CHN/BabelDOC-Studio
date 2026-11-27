@@ -41,7 +41,9 @@ except (OSError, FileNotFoundError, subprocess.CalledProcessError):
 
 TIKTOKEN_CACHE_FOLDER = CACHE_FOLDER / "tiktoken"
 TIKTOKEN_CACHE_FOLDER.mkdir(parents=True, exist_ok=True)
-os.environ["TIKTOKEN_CACHE_DIR"] = str(TIKTOKEN_CACHE_FOLDER)
+# setdefault 而非覆盖：冻结环境下 main.py 已把该变量指向包内自带编码目录，
+# 外部显式配置也应被尊重
+os.environ.setdefault("TIKTOKEN_CACHE_DIR", str(TIKTOKEN_CACHE_FOLDER))
 
 
 _process_pool = None
