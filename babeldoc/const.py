@@ -45,6 +45,19 @@ TIKTOKEN_CACHE_FOLDER.mkdir(parents=True, exist_ok=True)
 # 外部显式配置也应被尊重
 os.environ.setdefault("TIKTOKEN_CACHE_DIR", str(TIKTOKEN_CACHE_FOLDER))
 
+# loky/joblib 在 Windows 查物理核心数时会 subprocess 调 PowerShell
+# （(Get-CimInstance Win32_Processor).NumberOfCores），每次调用弹一个控制台窗。
+# 预设 LOKY_MAX_CPU_COUNT 后 loky 判定 cpu_count_user < os_cpu_count 即直接返回，
+# 完全跳过探测（context.py 的 only_physical_cores 分支）。
+if os.name == "nt" and not os.environ.get("LOKY_MAX_CPU_COUNT"):
+    try:
+        import psutil
+
+        _physical = psutil.cpu_count(logical=False) or os.cpu_count() or 1
+    except Exception:
+        _physical = os.cpu_count() or 1
+    os.environ["LOKY_MAX_CPU_COUNT"] = str(_physical)
+
 
 _process_pool = None
 _process_pool_lock = threading.Lock()

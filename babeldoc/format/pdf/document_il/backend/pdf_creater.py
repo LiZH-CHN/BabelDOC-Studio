@@ -612,6 +612,47 @@ _CHILD_CLI_BOOTSTRAP = (
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 
+class _HiddenProcessHandle:
+    """统一 multiprocessing.Process 与 subprocess.Popen 的常用接口。
+
+    Popen 没有 is_alive()（对应 poll() is None），此处抹平差异，
+    使调用方（subset_fonts_in_subprocess / save_pdf_with_timeout）无需分支。
+    """
+
+    def __init__(self, process):
+        self._process = process
+
+    def is_alive(self) -> bool:
+        if hasattr(self._process, "is_alive"):
+            return self._process.is_alive()
+        return self._process.poll() is None
+
+    def terminate(self) -> None:
+        self._process.terminate()
+
+    def kill(self) -> None:
+        kill = getattr(self._process, "kill", None)
+        if kill is not None:
+            kill()
+        else:
+            self._process.terminate()
+
+    def join(self, timeout: float | None = None) -> None:
+        self._process.join(timeout)
+
+    @property
+    def exitcode(self):
+        # multiprocessing.Process 用 exitcode，subprocess.Popen 用 returncode
+        process = self._process
+        if hasattr(process, "exitcode"):
+            return process.exitcode
+        return process.returncode
+
+    @property
+    def pid(self):
+        return self._process.pid
+
+
 def _start_hidden_process(target, args, cli_args):
     """启动隔离子进程（字体子集化/PDF 深清理），尽量不出现可见窗口。
 
@@ -620,21 +661,23 @@ def _start_hidden_process(target, args, cli_args):
     multiprocessing 子进程由 windowed bootloader 拉起，本就没有控制台。
 
     Returns:
-        类 Popen 对象，接口与 multiprocessing.Process 一致
-        （start 已在内部完成；is_alive/terminate/join/kill/exitcode 可用）
+        _HiddenProcessHandle，接口与 multiprocessing.Process 一致
+        （start 已在内部完成；is_alive/terminate/join/kill/exitcode/pid 可用）
     """
     if os.name == "nt" and not getattr(sys, "frozen", False):
         pythonw = Path(sys.executable).with_name("pythonw.exe")
         if pythonw.exists():
-            return subprocess.Popen(  # noqa: S603  # 参数为程序内部构造的固定路径/标志
-                [str(pythonw), "-c", _CHILD_CLI_BOOTSTRAP, *cli_args],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=_CREATE_NO_WINDOW,
+            return _HiddenProcessHandle(
+                subprocess.Popen(  # noqa: S603  # 参数为程序内部构造的固定路径/标志
+                    [str(pythonw), "-c", _CHILD_CLI_BOOTSTRAP, *cli_args],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=_CREATE_NO_WINDOW,
+                )
             )
     process = Process(target=target, args=args)
     process.start()
-    return process
+    return _HiddenProcessHandle(process)
 
 
 def _save_pdf_clean_process(
