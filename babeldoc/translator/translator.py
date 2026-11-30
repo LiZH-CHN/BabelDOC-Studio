@@ -830,6 +830,14 @@ class OpenAITranslator(BaseTranslator):
         except Exception:
             logger.exception("Error updating token count")
 
+    def get_token_stats(self) -> dict:
+        """读取本次会话累计的 token 计数（每次 API 响应后累加）。"""
+        return {
+            "prompt": self.prompt_token_count.value,
+            "completion": self.completion_token_count.value,
+            "total": self.token_count.value,
+            "cached": self.cache_hit_prompt_token_count.value,
+        }
 
     def get_rich_text_left_placeholder(self, placeholder_id: int | str):
         return (

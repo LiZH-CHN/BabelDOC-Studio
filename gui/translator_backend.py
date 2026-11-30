@@ -729,14 +729,41 @@ class InterceptorTranslator:
                 pass
 
     def get_stats(self) -> dict:
-        """获取统计信息"""
+        """获取统计信息。
+
+        token 明细取 base translator 的会话累计计数（每次 API 响应后累加）；
+        cost 按模型定价表估算。cost_tracker.records 因无调用点恒为空，
+        不可作为数据源（否则 GUI 统计恒为 0）。
+        """
+        token_stats = {"prompt": 0, "completion": 0, "total": 0, "cached": 0}
+        try:
+            token_stats = self.base.get_token_stats()
+        except Exception:
+            pass
+        try:
+            from gui.core.advanced_translation import DEFAULT_PRICING
+            from gui.core.advanced_translation import MODEL_PRICING
+
+            price = MODEL_PRICING.get(self.base.model, DEFAULT_PRICING)
+            cost = (
+                token_stats["prompt"] / 1000 * price["input"]
+                + token_stats["completion"] / 1000 * price["output"]
+                + token_stats["cached"]
+                / 1000
+                * price.get("cached_input", price["input"] * 0.1)
+            )
+        except Exception:
+            cost = 0.0
         return {
             "tm_hits": self.tm_hits,
             "api_calls": self.api_calls,
             "qa_failures": self.qa_failures,
             "auto_fixes": self.auto_fixes,
-            "cost": self.cost_tracker.session_cost,
-            "tokens": self.cost_tracker.session_tokens,
+            "cost": cost,
+            "tokens": token_stats["total"],
+            "prompt_tokens": token_stats["prompt"],
+            "completion_tokens": token_stats["completion"],
+            "cached_tokens": token_stats["cached"],
         }
 
 

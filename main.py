@@ -267,4 +267,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # 冻结（PyInstaller）环境下 multiprocessing 子进程必须由此拦截引导，
+    # 否则 spawn 子进程会重新执行 main() 弹出多余 GUI 窗口
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     main()

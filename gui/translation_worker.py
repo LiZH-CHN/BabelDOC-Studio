@@ -288,10 +288,16 @@ class TranslationWorker(QThread):
             getattr(r, "cached_tokens", 0) for r in records
         )
 
-        enriched.setdefault("prompt_tokens", prompt_tokens)
-        enriched.setdefault("completion_tokens", completion_tokens)
-        enriched.setdefault("cached_tokens", cached_tokens)
-        enriched.setdefault("total_tokens", prompt_tokens + completion_tokens)
+        # cost_tracker.records 无调用点恒空；token 明细以 get_stats() 的
+        # 会话累计计数为准（records 非空时仍优先用其聚合）
+        enriched.setdefault("prompt_tokens", prompt_tokens or stats.get("prompt_tokens", 0))
+        enriched.setdefault(
+            "completion_tokens", completion_tokens or stats.get("completion_tokens", 0)
+        )
+        enriched.setdefault("cached_tokens", cached_tokens or stats.get("cached_tokens", 0))
+        enriched.setdefault(
+            "total_tokens", (prompt_tokens + completion_tokens) or stats.get("tokens", 0)
+        )
         enriched.setdefault("model", self._options.model)
         enriched.setdefault("total_time", time.monotonic() - self._start_time)
 
