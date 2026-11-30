@@ -4,6 +4,8 @@ import logging
 import math
 import os
 import re
+import subprocess
+import sys
 import time
 import unicodedata
 from abc import ABC
@@ -580,6 +582,59 @@ def _cleanup_temp_files(*paths: str) -> None:
                 path_obj.unlink()
         except OSError:
             logger.debug(f"Failed to clean up temp file {p}")
+
+
+def _cli_child_entry(argv):
+    """子进程入口（pythonw -c 调用）：按 argv 分发到具体的隔离子进程任务。"""
+    if not argv:
+        return
+    if argv[0] == "--subset-fonts" and len(argv) >= 3:
+        _subset_fonts_process(argv[1], argv[2])
+    elif argv[0] == "--save-clean" and len(argv) >= 8:
+        _save_pdf_clean_process(
+            argv[1],  # pdf_path
+            argv[2],  # output_path
+            int(argv[3]),  # garbage
+            argv[4] == "True",  # deflate
+            argv[5] == "True",  # clean
+            argv[6] == "True",  # deflate_fonts
+            argv[7] == "True",  # linear
+        )
+
+
+_CHILD_CLI_BOOTSTRAP = (
+    "import sys; "
+    "from babeldoc.format.pdf.document_il.backend.pdf_creater import "
+    "_cli_child_entry; _cli_child_entry(sys.argv[1:])"
+)
+
+# Windows 创建进程标志：不显示控制台窗口
+_CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+
+def _start_hidden_process(target, args, cli_args):
+    """启动隔离子进程（字体子集化/PDF 深清理），尽量不出现可见窗口。
+
+    源码环境（Windows）：改用 pythonw.exe（GUI 子系统，无控制台）+
+    CREATE_NO_WINDOW 启动，彻底消除控制台闪窗；冻结（PyInstaller）环境：
+    multiprocessing 子进程由 windowed bootloader 拉起，本就没有控制台。
+
+    Returns:
+        类 Popen 对象，接口与 multiprocessing.Process 一致
+        （start 已在内部完成；is_alive/terminate/join/kill/exitcode 可用）
+    """
+    if os.name == "nt" and not getattr(sys, "frozen", False):
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        if pythonw.exists():
+            return subprocess.Popen(  # noqa: S603  # 参数为程序内部构造的固定路径/标志
+                [str(pythonw), "-c", _CHILD_CLI_BOOTSTRAP, *cli_args],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=_CREATE_NO_WINDOW,
+            )
+    process = Process(target=target, args=args)
+    process.start()
+    return process
 
 
 def _save_pdf_clean_process(
@@ -1252,9 +1307,13 @@ class PDFCreater:
         # Save PDF to temporary file without subsetting
         pdf.save(temp_input)
 
-        # Create and start subprocess
-        process = Process(target=_subset_fonts_process, args=(temp_input, temp_output))
-        process.start()
+        # 启动隔离子进程（源码环境经 pythonw 静默拉起，见 _start_hidden_process）
+        logger.info("启动字体子集化子进程")
+        process = _start_hidden_process(
+            _subset_fonts_process,
+            (temp_input, temp_output),
+            ["--subset-fonts", temp_input, temp_output],
+        )
 
         # Wait for subprocess with timeout (15 seconds)
         # 大文档子集化常远超预算，超时即回退原文档；小文档仍可享受子集化收益
@@ -1400,9 +1459,10 @@ class PDFCreater:
         pdf.save(temp_input)
 
         # Try to save with clean=True in a subprocess
-        process = Process(
-            target=_save_pdf_clean_process,
-            args=(
+        logger.info("启动 PDF 深清理保存子进程")
+        process = _start_hidden_process(
+            _save_pdf_clean_process,
+            (
                 temp_input,
                 temp_output,
                 garbage,
@@ -1411,8 +1471,17 @@ class PDFCreater:
                 deflate_fonts,
                 linear,
             ),
+            [
+                "--save-clean",
+                temp_input,
+                temp_output,
+                str(garbage),
+                str(deflate),
+                str(clean),
+                str(deflate_fonts),
+                str(linear),
+            ],
         )
-        process.start()
 
         # Wait for subprocess with timeout
         start_time = time.time()

@@ -176,20 +176,20 @@ TRANSLATION_STAGES = {
     "loading_model": "加载模型",
     "translating": "翻译中",
     "finish": "完成",
-    # BabelDOC 阶段
+    # BabelDOC 管线阶段（键为管线事件的真实 stage_name）
     "Parse PDF and Create Intermediate Representation": "解析 PDF 结构",
     "DetectScannedFile": "检测扫描文件",
-    "LayoutParser": "分析页面布局",
-    "TableParser": "解析表格",
-    "ParagraphFinder": "识别段落",
-    "StylesAndFormulas": "处理样式与公式",
-    "AutomaticTermExtractor": "提取术语表",
-    "ILTranslator": "翻译内容",
+    "Parse Page Layout": "分析页面布局",
+    "Parse Table": "解析表格",
+    "Parse Paragraphs": "识别段落",
+    "Parse Formulas and Styles": "处理公式与样式",
+    "Automatic Term Extraction": "提取术语表",
+    "Translate Paragraphs": "翻译段落",
     "Typesetting": "排版处理",
-    "FontMapper": "字体映射",
-    "PDFCreater": "生成 PDF",
-    "SUBSET_FONT_STAGE_NAME": "字体子集化",
-    "SAVE_PDF_STAGE_NAME": "保存 PDF",
+    "Add Fonts": "字体嵌入",
+    "Generate drawing instructions": "生成绘图指令",
+    "Subset font": "字体子集化",
+    "Save PDF": "保存 PDF",
 }
 
 # 语言选项
@@ -371,6 +371,10 @@ class MainWindow(QMainWindow):
         self.config_manager: ConfigManager = get_config()
         self._model_verify_results: dict[str, dict[str, Any]] = {}
         self._watchdog: HeartbeatWatchdog | None = None
+        # 管线阶段展示状态（进度标签：阶段名/当前进度/已耗时/超长提示）
+        self._current_stage_name: str | None = None
+        self._stage_start_time: float = 0.0
+        self._stage_notified_min: int = -1
         self._start_time: float = 0.0
         self._last_remaining: float = -1.0
         self.output_path: str | None = None
@@ -1855,9 +1859,52 @@ class MainWindow(QMainWindow):
             self.cancel_btn.setEnabled(False)
             self._on_log("正在取消翻译...")
 
-    def _on_progress(self, text: str, percent: int):
-        self.progress_label.setText(text)
-        self.progress_bar.setValue(percent)
+    @staticmethod
+    def _fmt_duration(seconds: float) -> str:
+        """时长格式化：秒/分秒/时分。"""
+        seconds = max(0, int(seconds))
+        if seconds < 60:
+            return f"{seconds}s"
+        if seconds < 3600:
+            return f"{seconds // 60}m{seconds % 60:02d}s"
+        return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m"
+
+    def _on_progress(
+        self, text: str, percent: int, current: int = 0, total: int = 0
+    ):
+        """进度更新：阶段中文名 · 当前/总数 · 已耗时/预计剩余。
+
+        percent 为管线 overall_progress（0-100）；单阶段超过 5 分钟时
+        输出非阻塞日志提示，区分「慢」与「死」。
+        """
+        if text and text != self._current_stage_name:
+            self._current_stage_name = text
+            self._stage_start_time = time.time()
+            self._stage_notified_min = -1
+        stage_zh = TRANSLATION_STAGES.get(text, text)
+
+        parts = [stage_zh]
+        if total:
+            parts.append(f"{current}/{total}")
+        elapsed = (
+            time.time() - self._stage_start_time if self._stage_start_time else 0.0
+        )
+        if elapsed >= 60:
+            parts.append(f"已 {self._fmt_duration(elapsed)}")
+            if total and current >= 10:
+                eta = elapsed / current * (total - current)
+                parts.append(f"预计 {self._fmt_duration(eta)}")
+        self.progress_label.setText(" · ".join(parts))
+        self.progress_bar.setValue(int(percent))
+
+        elapsed_min = int(elapsed // 60)
+        if elapsed_min >= 5 and elapsed_min > self._stage_notified_min:
+            self._stage_notified_min = elapsed_min
+            detail = f"，{current}/{total}" if total else ""
+            self._on_log(
+                f"⏳ 仍在处理：{stage_zh}（已 {elapsed_min} 分钟{detail}）"
+            )
+
         if self._watchdog:
             self._watchdog.progress_heartbeat()
         if self._exempt_detector:

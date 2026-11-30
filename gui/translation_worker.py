@@ -29,7 +29,7 @@ class TranslationWorker(QThread):
     - 取消机制与三态互斥终态保证
     """
 
-    progress_updated = pyqtSignal(str, int)
+    progress_updated = pyqtSignal(str, int, int, int)
     stage_changed = pyqtSignal(str, str)
     log_message = pyqtSignal(str)
     token_updated = pyqtSignal(int, int, int)
@@ -216,11 +216,13 @@ class TranslationWorker(QThread):
             except Exception:
                 pass
 
-    def _bridge_progress(self, progress: int, stage: str) -> None:
-        """桥接 progress 事件：翻转参数顺序 (int,str)→(str,int)。"""
+    def _bridge_progress(
+        self, progress: int, stage: str, current: int, total: int
+    ) -> None:
+        """桥接 progress 事件：翻转参数顺序 (int,str,int,int)→(str,int,int,int)。"""
         try:
             self._last_percent = progress
-            self.progress_updated.emit(stage, progress)
+            self.progress_updated.emit(stage, progress, current, total)
         except Exception as e:
             try:
                 self.log_message.emit(f"[桥接异常] {e}")

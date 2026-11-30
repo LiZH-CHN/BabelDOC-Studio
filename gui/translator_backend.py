@@ -1102,8 +1102,16 @@ class TranslationPipeline:
                         continue
                     # 其他错误向上抛出
                     raise LayoutException(err_msg, page=event.get("page", 0)) if "layout" in err_msg.lower() else Exception(err_msg)
-                elif event_type == "progress_update":
-                    self._emit("progress", event.get("progress", 0), event.get("stage", ""))
+                elif event_type in ("progress_start", "progress_update"):
+                    # 管线事件字段为 overall_progress/stage_current/stage_total
+                    # （此前误取不存在的 "progress" 键，进度条恒为 0）
+                    self._emit(
+                        "progress",
+                        event.get("overall_progress", 0),
+                        event.get("stage", ""),
+                        event.get("stage_current", 0),
+                        event.get("stage_total", 0),
+                    )
 
             if formula_degraded_pages:
                 self._emit(
