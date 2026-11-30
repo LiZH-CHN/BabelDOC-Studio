@@ -454,9 +454,19 @@ class TypesettingUnit:
             # return formular_box
         elif self.unicode:
             char_width = self.font.char_lengths(self.unicode, self.font_size)[0]
+            # 字形高度按目标字体度量（ascender - descender，em 单位），
+            # 而非机械取 font_size——中文字体与西文字体的 em 高不同，
+            # 照搬 font_size 会让高字形溢出到相邻行
+            glyph_height = self.font_size
+            try:
+                em_height = self.font.ascender - self.font.descender
+                if 0.5 <= em_height <= 1.6:
+                    glyph_height = self.font_size * em_height
+            except Exception:
+                pass
             if self.x is None or self.y is None or self.scale is None:
-                return Box(0, 0, char_width, self.font_size)
-            return Box(self.x, self.y, self.x + char_width, self.y + self.font_size)
+                return Box(0, 0, char_width, glyph_height)
+            return Box(self.x, self.y, self.x + char_width, self.y + glyph_height)
 
     @property
     def box(self):
@@ -1009,10 +1019,6 @@ class Typesetting:
                 # 如果布局检查出错，继续尝试下一个缩放因子
                 pass
 
-            # 添加与原 retypeset 一致的逻辑检查
-            if not hasattr(paragraph, "debug_id") or not paragraph.debug_id:
-                return scale, final_typeset_units
-
             # 减小缩放因子
             if scale > 0.6:
                 scale -= 0.05
@@ -1375,9 +1381,14 @@ class Typesetting:
                 # 如果没有众数（所有值都出现相同次数），则使用平均值
                 avg_height = sum(unit_heights) / len(unit_heights) * scale
 
+        # 首行起始位置按主导字号（旧版语义）：度量高度只用于行推进，
+        # 若首行也按放大的字形高下移，会与上方按原坐标保留的
+        # passthrough 字符（公式变量/页眉）相撞
+        first_line_height = font_size * scale
+
         # 初始化位置为右上角，并减去一个平均行高
         current_x = box.x
-        current_y = box.y2 - avg_height
+        current_y = box.y2 - first_line_height
         box = copy.deepcopy(box)
         # box.y -= avg_height * (line_spacing - 1.01) # line_spacing 已被替换为 line_skip
         line_height = 0
@@ -1461,7 +1472,7 @@ class Typesetting:
                 current_y -= max(
                     font_size * scale * line_skip,
                     mode_height * line_skip,
-                    max_height * 1.05,
+                    max_height * 1.12,
                 )
                 line_ys.append(current_y)
                 line_height = 0.0
@@ -1494,6 +1505,35 @@ class Typesetting:
             last_unit = relocated_unit
 
         return typeset_units, all_units_fit
+
+    def _adapted_font_size(
+        self,
+        style: PdfStyle,
+        original_font: il_version_1.PdfFont | None,
+        target_font: pymupdf.Font,
+    ) -> float:
+        """按原字体与目标字体的字形高度等效换算字号（clamp ±15%）。
+
+        照搬原 PDF 字号时，目标中文字体的 em 高与原文不同会导致视觉
+        字号偏大/偏小（行内挤压、行间重叠）。此处让目标字体的字形高度
+        与原字体保持等效：ratio = 原字体 em 高 / 目标字体 em 高。
+        clamp ±25%：CJK 字体 em 高普遍 1.2-1.4，西文原文约 0.9-1.1，
+        实际比值常达 0.7-1.2，过紧的钳制会修正不足。
+        """
+        font_size = style.font_size
+        try:
+            orig_ascent = getattr(original_font, "ascent", None)
+            orig_descent = getattr(original_font, "descent", None)
+            if orig_ascent is None or orig_descent is None:
+                return font_size
+            orig_em = (orig_ascent - orig_descent) / 1000.0
+            target_em = target_font.ascender - target_font.descender
+            if orig_em <= 0 or target_em <= 0:
+                return font_size
+            ratio = min(1.25, max(0.75, orig_em / target_em))
+            return font_size * ratio
+        except Exception:
+            return font_size
 
     def create_typesetting_units(
         self,
@@ -1555,25 +1595,26 @@ class Typesetting:
                     continue
                 font = get_font(font_id, paragraph.xobj_id)
                 if composition.pdf_same_style_unicode_characters.unicode:
-                    result.extend(
-                        [
+                    for char_unicode in composition.pdf_same_style_unicode_characters.unicode:
+                        if char_unicode == "\n":
+                            continue
+                        mapped_font = self.font_mapper.map(font, char_unicode)
+                        result.append(
                             TypesettingUnit(
                                 unicode=char_unicode,
-                                font=self.font_mapper.map(
-                                    font,
-                                    char_unicode,
-                                ),
+                                font=mapped_font,
                                 original_font=font,
-                                font_size=style.font_size,
+                                font_size=self._adapted_font_size(
+                                    style,
+                                    font,
+                                    mapped_font,
+                                ),
                                 style=style,
                                 xobj_id=paragraph.xobj_id,
                                 debug_info=composition.pdf_same_style_unicode_characters.debug_info
                                 or False,
                             )
-                            for char_unicode in composition.pdf_same_style_unicode_characters.unicode
-                            if char_unicode not in ("\n",)
-                        ],
-                    )
+                        )
             elif composition.pdf_formula:
                 result.extend([TypesettingUnit(formular=composition.pdf_formula)])
             else:
@@ -1626,6 +1667,16 @@ class Typesetting:
                 )
         return composition
 
+    def _iter_obstacles(self, page):
+        """页面障碍元素：段落/字符/图形/曲线/表单/矩形/XObject（均含 box）。"""
+        yield from page.pdf_paragraph
+        yield from page.pdf_character
+        yield from page.pdf_figure
+        yield from page.pdf_curve
+        yield from page.pdf_form
+        yield from page.pdf_rectangle
+        yield from page.pdf_xobject
+
     def get_max_right_space(self, current_box: Box, page) -> float:
         """获取段落右侧最大可用空间
 
@@ -1640,25 +1691,17 @@ class Typesetting:
         max_x = page.cropbox.box.x2 * 0.9
 
         # 检查所有可能的阻挡元素
-        for para in page.pdf_paragraph:
-            if para.box == current_box or para.box is None:  # 跳过当前段落
+        for obstacle in self._iter_obstacles(page):
+            box = obstacle.box
+            if box is None:
+                continue
+            if box == current_box:
                 continue
             # 只考虑在当前段落右侧且有垂直重叠的元素
-            if para.box.x > current_box.x and not (
-                para.box.y >= current_box.y2 or para.box.y2 <= current_box.y
+            if box.x > current_box.x and not (
+                box.y >= current_box.y2 or box.y2 <= current_box.y
             ):
-                max_x = min(max_x, para.box.x)
-        for char in page.pdf_character:
-            if char.box.x > current_box.x and not (
-                char.box.y >= current_box.y2 or char.box.y2 <= current_box.y
-            ):
-                max_x = min(max_x, char.box.x)
-        # 检查图形
-        for figure in page.pdf_figure:
-            if figure.box.x > current_box.x and not (
-                figure.box.y >= current_box.y2 or figure.box.y2 <= current_box.y
-            ):
-                max_x = min(max_x, figure.box.x)
+                max_x = min(max_x, box.x)
 
         return max_x
 
@@ -1676,25 +1719,17 @@ class Typesetting:
         min_y = page.cropbox.box.y * 1.1
 
         # 检查所有可能的阻挡元素
-        for para in page.pdf_paragraph:
-            if para.box == current_box or para.box is None:  # 跳过当前段落
+        for obstacle in self._iter_obstacles(page):
+            box = obstacle.box
+            if box is None:
+                continue
+            if box == current_box:
                 continue
             # 只考虑在当前段落下方且有水平重叠的元素
-            if para.box.y2 < current_box.y and not (
-                para.box.x >= current_box.x2 or para.box.x2 <= current_box.x
+            if box.y2 < current_box.y and not (
+                box.x >= current_box.x2 or box.x2 <= current_box.x
             ):
-                min_y = max(min_y, para.box.y2)
-        for char in page.pdf_character:
-            if char.box.y2 < current_box.y and not (
-                char.box.x >= current_box.x2 or char.box.x2 <= current_box.x
-            ):
-                min_y = max(min_y, char.box.y2)
-        # 检查图形
-        for figure in page.pdf_figure:
-            if figure.box.y2 < current_box.y and not (
-                figure.box.x >= current_box.x2 or figure.box.x2 <= current_box.x
-            ):
-                min_y = max(min_y, figure.box.y2)
+                min_y = max(min_y, box.y2)
 
         return min_y
 
