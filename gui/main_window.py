@@ -1735,6 +1735,8 @@ class MainWindow(QMainWindow):
                 and self.term_domain_combo.currentData() != "off"
             ),
             "glossary_terms": glossary_terms,
+            # 术语总开关：与「术语:」下拉框一致（关闭/未选领域 = 不做术语提取与替换）
+            "enable_glossary": term_domain != "off",
             "detected_domain": detected_domain,
             # 高级功能
             "enable_multi_engine": hasattr(self, 'multi_engine_check') and self.multi_engine_check.isChecked(),

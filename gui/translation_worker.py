@@ -76,6 +76,7 @@ class TranslationWorker(QThread):
             no_dual=config.get("no_dual", False),
             no_mono=config.get("no_mono", False),
             glossary_terms=config.get("glossary_terms", []),
+            enable_glossary=config.get("enable_glossary", False),
             enable_multi_engine=config.get("enable_multi_engine", False),
             engine2_model=config.get("multi_engine_model2", ""),
             engine2_base_url=config.get("multi_engine_base_url2", ""),

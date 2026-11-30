@@ -342,7 +342,7 @@ class LastSession:
     lang_in: str = "en"
     lang_out: str = "zh"
     qps: int = 4
-    enable_glossary: bool = True
+    enable_glossary: bool = False  # 术语替换默认关闭（由 GUI「术语:」下拉框控制）
     enable_tm: bool = True
     enable_adaptive_mt: bool = True
     enable_qa: bool = True
@@ -441,7 +441,7 @@ class ConfigManager:
                 lang_in=ls_data.get('lang_in', 'en'),
                 lang_out=ls_data.get('lang_out', 'zh'),
                 qps=ls_data.get('qps', 4),
-                enable_glossary=ls_data.get('enable_glossary', True),
+                enable_glossary=ls_data.get('enable_glossary', False),
                 enable_tm=ls_data.get('enable_tm', True),
                 enable_adaptive_mt=ls_data.get('enable_adaptive_mt', True),
                 enable_qa=ls_data.get('enable_qa', True),

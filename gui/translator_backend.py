@@ -1062,6 +1062,8 @@ class TranslationPipeline:
                 no_mono=self.options.no_mono,
                 qps=self.options.qps,
                 skip_references=self.options.skip_references,
+                # 术语总开关：关闭时跳过整个术语提取阶段（auto_extract_glossary）
+                auto_extract_glossary=self.options.enable_glossary,
             )
 
             # 执行翻译

@@ -248,7 +248,22 @@ def main():
             pass
 
     logger.info("主窗口已显示")
-    sys.exit(app.exec())
+
+    # 进程创建取证：记录新出现的 PowerShell/cmd/本程序子进程（定位弹窗来源）
+    proc_watchdog = None
+    try:
+        from gui.proc_watchdog import ProcessWatchdog
+
+        proc_watchdog = ProcessWatchdog(interval=1.0)
+        proc_watchdog.start()
+    except Exception as e:
+        logger.warning("进程取证看门狗启动失败: %s", e)
+
+    try:
+        sys.exit(app.exec())
+    finally:
+        if proc_watchdog is not None:
+            proc_watchdog.stop()
 
 
 if __name__ == "__main__":
