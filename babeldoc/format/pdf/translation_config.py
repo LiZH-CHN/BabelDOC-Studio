@@ -14,6 +14,7 @@ from babeldoc.glossary import Glossary
 from babeldoc.glossary import GlossaryEntry
 from babeldoc.progress_monitor import ProgressMonitor
 from babeldoc.translator.translator import BaseTranslator
+from babeldoc.utils.path_safety import ensure_usable_output_dir
 
 logger = logging.getLogger(__name__)
 
@@ -317,10 +318,12 @@ class TranslationConfig:
         self.output_dir = Path(output_dir)
 
         try:
-            Path(output_dir).mkdir(parents=True, exist_ok=True)
-        except OSError as e:
+            # 建目录 + 探针写入：仅 mkdir 会放过「目录名带尾随空格」这类路径
+            # （Win32 会静默剥掉尾部空格），但随后写文件必然 WinError 3。
+            ensure_usable_output_dir(self.output_dir)
+        except (OSError, ValueError) as e:
             raise ValueError(
-                f"TranslationConfig: failed to create output directory {output_dir}: {e}"
+                f"TranslationConfig: unusable output directory {output_dir}: {e}"
             ) from e
 
         _work = Path(self.working_dir).resolve()

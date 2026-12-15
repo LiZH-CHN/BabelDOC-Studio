@@ -11,6 +11,8 @@ from typing import Any
 if TYPE_CHECKING:
     pass
 
+from babeldoc.utils.path_safety import ensure_usable_output_dir
+from babeldoc.utils.path_safety import sanitize_component
 from PyQt6.QtCore import QObject
 from PyQt6.QtCore import Qt
 from PyQt6.QtCore import QThread
@@ -1686,23 +1688,24 @@ class MainWindow(QMainWindow):
             actual_output_dir = Path(self.output_dir)
             logging.getLogger(__name__).info("使用用户自定义输出目录: %s", actual_output_dir)
         else:
-            file_prefix = input_path.stem[:MAX_FILE_PREFIX_LENGTH]
-            output_folder_name = f"{lang_display}_{file_prefix}"
+            # 截断点可能正好落在空格上（如 "… for all "），而 Windows 会静默
+            # 剥掉路径末尾的尾随空格，导致后续按字面路径写入报 WinError 3
+            file_prefix = sanitize_component(
+                input_path.stem, max_length=MAX_FILE_PREFIX_LENGTH
+            )
+            output_folder_name = sanitize_component(f"{lang_display}_{file_prefix}")
             actual_output_dir = input_path.parent / output_folder_name
             logging.getLogger(__name__).info("使用默认输出目录: %s", actual_output_dir)
 
         try:
-            actual_output_dir.mkdir(parents=True, exist_ok=True)
-        except PermissionError as e:
+            # 建目录 + 真实探针写入，提前暴露「路径不可写」类问题，
+            # 避免翻译完成后在保存阶段才失败
+            ensure_usable_output_dir(actual_output_dir)
+        except (PermissionError, ValueError) as e:
             QMessageBox.critical(
                 self, "目录创建失败",
-                f"无法创建输出目录:\n{actual_output_dir}\n\n错误: {e}\n请检查磁盘空间和写入权限。"
-            )
-            return
-        except OSError as e:
-            QMessageBox.critical(
-                self, "目录创建失败",
-                f"创建输出目录时发生错误:\n{actual_output_dir}\n\n错误: {e}"
+                f"无法使用输出目录:\n{actual_output_dir}\n\n错误: {e}\n"
+                "请检查路径是否含结尾空格/非法字符，以及磁盘空间和写入权限。"
             )
             return
 

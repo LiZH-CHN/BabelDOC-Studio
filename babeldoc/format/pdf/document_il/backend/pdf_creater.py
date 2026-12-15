@@ -30,6 +30,8 @@ from babeldoc.format.pdf.new_parser.pdf_token_serializer import serialize_pdf_to
 from babeldoc.format.pdf.translation_config import TranslateResult
 from babeldoc.format.pdf.translation_config import TranslationConfig
 from babeldoc.format.pdf.translation_config import WatermarkOutputMode
+from babeldoc.utils.path_safety import ensure_usable_output_dir
+from babeldoc.utils.path_safety import sanitize_component
 
 logger = logging.getLogger(__name__)
 
@@ -1480,15 +1482,13 @@ class PDFCreater:
         Returns:
             True if saved with clean=True successfully, False if fallback to clean=False was used
         """
-        # 确保输出目录存在
+        # 确保输出目录存在且可用（探针写入，能捕获尾随空格等隐性路径问题）
         output_dir = Path(output_path).parent
-        if not output_dir.exists():
-            try:
-                output_dir.mkdir(parents=True, exist_ok=True)
-                logger.info(f"自动创建输出目录: {output_dir}")
-            except OSError as e:
-                logger.error(f"无法创建输出目录 {output_dir}: {e}")
-                raise
+        try:
+            ensure_usable_output_dir(output_dir)
+        except ValueError as e:
+            logger.error(f"输出目录不可用 {output_dir}: {e}")
+            raise
 
         # Create temporary file paths
         temp_input = str(
@@ -1686,8 +1686,13 @@ class PDFCreater:
     ) -> TranslateResult:
         try:
             orig_stem = Path(translation_config.input_file).stem
-            # 前缀随目标语言显示名（如“中文翻译”），文件名携带 40 字符原题名
-            basename = f"{translation_config.lang_out_display}翻译_{orig_stem[:40]}"
+            # 前缀随目标语言显示名（如“中文翻译”），文件名携带 40 字符原题名。
+            # 截断点可能落在空格上（如 "… for all "），而 Windows 会静默剥掉
+            # 路径末尾的尾随空格，导致后续按字面路径写入报 WinError 3，故先安全化。
+            title_prefix = sanitize_component(orig_stem, max_length=40)
+            basename = sanitize_component(
+                f"{translation_config.lang_out_display}翻译_{title_prefix}"
+            )
             debug_suffix = ".debug" if translation_config.debug else ""
             if (
                 translation_config.watermark_output_mode

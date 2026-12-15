@@ -6,6 +6,7 @@ from pymupdf import Document
 from babeldoc.format.pdf.document_il.backend.pdf_creater import PDFCreater
 from babeldoc.format.pdf.translation_config import TranslateResult
 from babeldoc.format.pdf.translation_config import TranslationConfig
+from babeldoc.utils.path_safety import sanitize_component
 
 logger = logging.getLogger(__name__)
 
@@ -24,8 +25,12 @@ class ResultMerger:
             raise ValueError("No results to merge")
 
         orig_stem = Path(self.config.input_file).stem
-        # 与 PDFCreater.write 保持一致的命名：<目标语言>翻译_<原题名前40字符>
-        basename = f"{self.config.lang_out_display}翻译_{orig_stem[:40]}"
+        # 与 PDFCreater.write 保持一致的命名：<目标语言>翻译_<原题名前40字符>，
+        # 同样需要清洗截断点落在空格上的情况（详见 babeldoc.utils.path_safety）
+        title_prefix = sanitize_component(orig_stem, max_length=40)
+        basename = sanitize_component(
+            f"{self.config.lang_out_display}翻译_{title_prefix}"
+        )
         debug_suffix = ".debug" if self.config.debug else ""
 
         mono_file_name = f"{basename}{debug_suffix}.{self.config.lang_out}.mono.pdf"
