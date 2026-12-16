@@ -20,7 +20,8 @@ import os
 import re
 from pathlib import Path
 
-# Win32 非法字符：控制字符（0x00-0x1F）与 <>:"/\\|?*
+# Win32 不能出现在路径组件中的字符：0x00-0x1F 控制字符，
+# 以及尖括号、冒号、引号、斜杠、竖线、问号、星号（完整集合见下方正则）
 _ILLEGAL_CHARS_RE = re.compile(r'[\x00-\x1f<>:"/\\|?*]')
 
 # 保留设备名（不含扩展名，大小写不敏感）；加 "_" 前缀即可绕开
